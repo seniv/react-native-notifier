@@ -182,6 +182,8 @@ export interface ShowNotificationParams<
    * - `resetTimer` - reset(prolong) the `duration` timer
    * - `shake` - shake the notification
    * - `shakeAndResetTimer` - shake the notification and reset the `duration` timer
+   *
+   * If the notification has the same content, `onPress` and `componentProps` from the latest call will be used (except for `ignore`).
    * @default 'shakeAndResetTimer' */
   duplicateBehavior?: DuplicateBehavior;
 

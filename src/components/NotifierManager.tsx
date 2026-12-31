@@ -21,6 +21,7 @@ import {
   type NotifierRendererMethods,
 } from './NotifierRenderer';
 import { getNotificationParameters } from '../utils/getNotificationParameters';
+import { hasSameContent } from '../utils/hasSameContent';
 
 interface NotifierManagerProps {
   defaultParams: RefObject<ShowNotificationParams>;
@@ -161,6 +162,19 @@ const NotifierManagerComponent = React.forwardRef<
           !pendingHide.current &&
           duplicateBehavior !== 'proceed'
         ) {
+          if (duplicateBehavior !== 'ignore') {
+            // it looks the same, but callbacks can be different, e.g. "onPress" that opens another chat
+            setCurrentNotification((current) =>
+              current && hasSameContent(current, params)
+                ? {
+                    ...current,
+                    onPress: params.onPress ?? current.onPress,
+                    componentProps: params.componentProps,
+                  }
+                : current
+            );
+          }
+
           switch (duplicateBehavior) {
             case 'shake': {
               shakeNotification();
