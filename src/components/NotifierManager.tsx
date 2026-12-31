@@ -80,6 +80,10 @@ const NotifierManagerComponent = React.forwardRef<
           ...newParams,
         };
       });
+      // new duration is counted from the moment of the update
+      if (newParams.duration !== undefined) {
+        notificationRef.current?.updateDuration(newParams.duration);
+      }
       return true;
     },
     []

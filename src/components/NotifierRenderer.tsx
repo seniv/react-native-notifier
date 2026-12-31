@@ -26,6 +26,7 @@ export interface NotifierRendererMethods {
   hideNotification(callback?: Animated.EndCallback): void;
   shake(): void;
   resetTimer(): void;
+  updateDuration(duration: number): void;
 }
 interface NotifierRendererProps {
   notification: Notification;
@@ -63,6 +64,7 @@ const NotifierRendererComponent = forwardRef<
   ).current;
   const hideTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const isHidingRef = useRef(false);
+  const isShownRef = useRef(false);
 
   // the notification can be updated while the timer or animation is running, so they should use parameters from this ref
   const latestNotification = useRef(notification);
@@ -123,10 +125,17 @@ const NotifierRendererComponent = forwardRef<
     }).start();
   };
 
+  const updateDuration = (duration: number) => {
+    latestNotification.current = { ...latestNotification.current, duration };
+    // if it isn't completely shown yet, the timer will be started after the "showing" animation
+    if (isShownRef.current && !isHidingRef.current) setHideTimer();
+  };
+
   useImperativeHandle(notificationRef, () => ({
     hideNotification,
     shake,
     resetTimer,
+    updateDuration,
   }));
 
   useEffect(() => {
@@ -141,6 +150,7 @@ const NotifierRendererComponent = forwardRef<
     }).start(() => {
       // the notification started hiding before it was completely shown
       if (isHidingRef.current) return;
+      isShownRef.current = true;
       setHideTimer();
       latestNotification.current.onShown?.();
     });

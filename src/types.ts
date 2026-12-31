@@ -416,6 +416,8 @@ export interface ShowNotificationReturnType<
   /** Update this exact notification, if visible - will be updated immediately,
    * if it waits in the queue - it will be updated in the queue and will be displayed with updated parameters.
    *
+   * New `duration` is counted from the moment of the update.
+   *
    * Returns true if notification was updated */
   update(params: UpdateNotificationParams<ComponentType>): boolean;
   /** Hide this exact notification */
@@ -436,7 +438,9 @@ export interface NotifierInterface {
     params: ShowNotificationParams<ComponentType>
   ): ShowNotificationReturnType<ComponentType>;
 
-  /** Update currently visible notification. Returns true if notification was updated */
+  /** Update currently visible notification. New `duration` is counted from the moment of the update.
+   *
+   * Returns true if notification was updated */
   updateNotification<
     ComponentType extends ElementType = typeof NotificationComponent,
   >(
@@ -459,6 +463,8 @@ export interface NotifierInterface {
 
   /** Update notification by ID, if visible - will be updated immediately,
    * if it waits in the queue - it will be updated in the queue and will be displayed with updated parameters.
+   *
+   * New `duration` is counted from the moment of the update.
    *
    * Returns true if notification was updated */
   updateById<ComponentType extends ElementType = typeof NotificationComponent>(
