@@ -39,7 +39,7 @@ const s = StyleSheet.create({
 export interface AlertComponentProps extends InternalNotifierComponentProps {
   /** Background color will be changed depending on the type. Available values: `error`(red), `success`(green), `warn`(orange) and `info`(blue).
    * @default 'success' */
-  type: AlertTypes;
+  type?: AlertTypes;
 
   /**
    * @deprecated use `type` instead
@@ -80,8 +80,8 @@ export const AlertComponent = ({
   titleStyle,
   description,
   descriptionStyle,
-  type = 'success',
-  alertType = 'success',
+  type,
+  alertType,
   backgroundColor,
   textColor,
   ContainerComponent,
@@ -94,7 +94,8 @@ export const AlertComponent = ({
   return (
     <Container
       style={{
-        backgroundColor: backgroundColor || bgColors[type ?? alertType],
+        backgroundColor:
+          backgroundColor || bgColors[type ?? alertType ?? 'success'],
       }}
     >
       <View style={s.container}>
