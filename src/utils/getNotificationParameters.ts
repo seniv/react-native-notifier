@@ -101,5 +101,5 @@ export const getNotificationParameters = ({
     }
   }
 
-  return { id, ...paramsResult };
+  return { ...paramsResult, id };
 };
