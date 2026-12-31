@@ -38,6 +38,8 @@ const NotifierManagerComponent = React.forwardRef<
   NotifierManagerProps
 >(({ defaultParams: defaultParamsProps }, ref) => {
   const currentNotificationId = useRef<string | number | null>(null);
+  // true when the current notification is already hidden
+  const isCurrentHidden = useRef(false);
   const callStack = useRef<Array<Notification>>([]);
   const notificationRef = useRef<NotifierRendererMethods>(null);
   const [currentNotification, setCurrentNotification] =
@@ -145,6 +147,7 @@ const NotifierManagerComponent = React.forwardRef<
       if (currentNotificationId.current) {
         if (
           params.id === currentNotificationId.current &&
+          !isCurrentHidden.current &&
           duplicateBehavior !== 'proceed'
         ) {
           switch (duplicateBehavior) {
@@ -179,6 +182,7 @@ const NotifierManagerComponent = React.forwardRef<
         return getNotificationMethodsForId(params.id);
       }
       currentNotificationId.current = params.id;
+      isCurrentHidden.current = false;
       setCurrentNotification(params);
 
       return getNotificationMethodsForId(params.id);
@@ -233,7 +237,10 @@ const NotifierManagerComponent = React.forwardRef<
     ]
   );
 
-  const onHidden = useCallback(() => setCurrentNotification(undefined), []);
+  const onHidden = useCallback(() => {
+    isCurrentHidden.current = true;
+    setCurrentNotification(undefined);
+  }, []);
 
   useEffect(() => {
     if (currentNotification) return;

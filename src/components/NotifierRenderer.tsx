@@ -74,8 +74,9 @@ const NotifierRendererComponent = forwardRef<
     if (!result.finished) {
       return;
     }
-    notification.onHidden?.();
     onHiddenCallback();
+    // should be called last, because it can show the same notification again
+    notification.onHidden?.();
   };
 
   const hideNotification = (callback?: Animated.EndCallback) => {
