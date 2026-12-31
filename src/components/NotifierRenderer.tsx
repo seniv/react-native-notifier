@@ -64,10 +64,16 @@ const NotifierRendererComponent = forwardRef<
   const hideTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const isHidingRef = useRef(false);
 
+  // the notification can be updated while the timer or animation is running, so they should use parameters from this ref
+  const latestNotification = useRef(notification);
+  useEffect(() => {
+    latestNotification.current = notification;
+  }, [notification]);
+
   const onStartHiding = () => {
     clearTimeout(hideTimerRef.current);
     // should be called last, because it can show or hide notifications
-    notification.onStartHiding?.();
+    latestNotification.current.onStartHiding?.();
   };
 
   const onHidingAnimationFinished = (result: Animated.EndResult) => {
@@ -76,18 +82,19 @@ const NotifierRendererComponent = forwardRef<
     }
     onHiddenCallback();
     // should be called last, because it can show the same notification again
-    notification.onHidden?.();
+    latestNotification.current.onHidden?.();
   };
 
   const hideNotification = (callback?: Animated.EndCallback) => {
     if (isHidingRef.current) return;
     isHidingRef.current = true;
 
-    updateHiddenValueByDirection(notification.exitTo);
+    const { exitTo, hideAnimationConfig } = latestNotification.current;
+    updateHiddenValueByDirection(exitTo);
 
-    Animated[notification.hideAnimationConfig.method](animationState, {
+    Animated[hideAnimationConfig.method](animationState, {
       useNativeDriver: true,
-      ...notification.hideAnimationConfig.config,
+      ...hideAnimationConfig.config,
       toValue: AnimationState.Hidden,
     }).start((result) => {
       onHidingAnimationFinished(result);
@@ -98,7 +105,7 @@ const NotifierRendererComponent = forwardRef<
   };
 
   const setHideTimer = () => {
-    const duration = notification.duration;
+    const { duration } = latestNotification.current;
     clearTimeout(hideTimerRef.current);
     if (duration && !isNaN(duration)) {
       hideTimerRef.current = setTimeout(hideNotification, duration);
@@ -135,7 +142,7 @@ const NotifierRendererComponent = forwardRef<
       // the notification started hiding before it was completely shown
       if (isHidingRef.current) return;
       setHideTimer();
-      notification.onShown?.();
+      latestNotification.current.onShown?.();
     });
 
     return () => {
