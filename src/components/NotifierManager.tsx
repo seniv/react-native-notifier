@@ -263,6 +263,8 @@ const NotifierManagerComponent = React.forwardRef<
       }
       return;
     }
+    // skip it on mount, other components could already call "showNotification" in their "useEffect"
+    if (!isCurrentHidden.current) return;
     currentNotificationId.current = null;
 
     const nextNotification = callStack.current.shift();
