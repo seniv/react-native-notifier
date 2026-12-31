@@ -40,15 +40,21 @@ const NotifierManagerComponent = React.forwardRef<
   const currentNotificationId = useRef<string | number | null>(null);
   // true when the current notification is already hidden
   const isCurrentHidden = useRef(false);
+  // "hideNotification" call that waits until the notification is rendered
+  const pendingHide = useRef<{ callback?: Animated.EndCallback }>();
   const callStack = useRef<Array<Notification>>([]);
   const notificationRef = useRef<NotifierRendererMethods>(null);
   const [currentNotification, setCurrentNotification] =
     useState<Notification>();
 
   const hideNotification = useCallback((callback?: Animated.EndCallback) => {
-    if (!currentNotificationId.current) return;
+    if (!currentNotificationId.current || isCurrentHidden.current) return;
 
-    notificationRef.current?.hideNotification?.(callback);
+    if (notificationRef.current) {
+      notificationRef.current.hideNotification(callback);
+    } else if (!pendingHide.current) {
+      pendingHide.current = { callback };
+    }
   }, []);
 
   const resetNotificationTimer = useCallback(() => {
@@ -152,6 +158,7 @@ const NotifierManagerComponent = React.forwardRef<
         if (
           params.id === currentNotificationId.current &&
           !isCurrentHidden.current &&
+          !pendingHide.current &&
           duplicateBehavior !== 'proceed'
         ) {
           switch (duplicateBehavior) {
@@ -187,6 +194,7 @@ const NotifierManagerComponent = React.forwardRef<
       }
       currentNotificationId.current = params.id;
       isCurrentHidden.current = false;
+      pendingHide.current = undefined;
       setCurrentNotification(params);
 
       return getNotificationMethodsForId(params.id);
@@ -247,7 +255,14 @@ const NotifierManagerComponent = React.forwardRef<
   }, []);
 
   useEffect(() => {
-    if (currentNotification) return;
+    if (currentNotification) {
+      if (pendingHide.current) {
+        const { callback } = pendingHide.current;
+        pendingHide.current = undefined;
+        notificationRef.current?.hideNotification(callback);
+      }
+      return;
+    }
     currentNotificationId.current = null;
 
     const nextNotification = callStack.current.shift();
