@@ -109,26 +109,39 @@ const NotifierRendererComponent = forwardRef<
   const setHideTimer = () => {
     const { duration } = latestNotification.current;
     clearTimeout(hideTimerRef.current);
-    if (duration && !isNaN(duration)) {
+    // the timer starts only when the notification is completely shown
+    if (isShownRef.current && duration && !isNaN(duration)) {
       hideTimerRef.current = setTimeout(hideNotification, duration);
     }
   };
 
-  const resetTimer = () => {
-    isHidingRef.current = false;
-    setHideTimer();
-    resetSwipeAnimation();
+  const startShowAnimation = () => {
     Animated[notification.showAnimationConfig.method](animationState, {
       useNativeDriver: true,
       ...notification.showAnimationConfig.config,
       toValue: AnimationState.Shown,
-    }).start();
+    }).start(() => {
+      // it's already hiding, or it was completely shown before
+      if (isHidingRef.current || isShownRef.current) return;
+      isShownRef.current = true;
+      setHideTimer();
+      latestNotification.current.onShown?.();
+    });
+  };
+
+  const resetTimer = () => {
+    setHideTimer();
+    resetSwipeAnimation();
+    // show it again if it's hiding
+    if (isHidingRef.current) {
+      isHidingRef.current = false;
+      startShowAnimation();
+    }
   };
 
   const updateDuration = (duration: number) => {
     latestNotification.current = { ...latestNotification.current, duration };
-    // if it isn't completely shown yet, the timer will be started after the "showing" animation
-    if (isShownRef.current && !isHidingRef.current) setHideTimer();
+    if (!isHidingRef.current) setHideTimer();
   };
 
   useImperativeHandle(notificationRef, () => ({
@@ -143,17 +156,7 @@ const NotifierRendererComponent = forwardRef<
     // or if "hideNotification" method was called before show notification animation started.
     if (isHidingRef.current || !isLayoutReady) return;
 
-    Animated[notification.showAnimationConfig.method](animationState, {
-      useNativeDriver: true,
-      ...notification.showAnimationConfig.config,
-      toValue: AnimationState.Shown,
-    }).start(() => {
-      // the notification started hiding before it was completely shown
-      if (isHidingRef.current) return;
-      isShownRef.current = true;
-      setHideTimer();
-      latestNotification.current.onShown?.();
-    });
+    startShowAnimation();
 
     return () => {
       clearTimeout(hideTimerRef.current);
