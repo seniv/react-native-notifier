@@ -65,7 +65,6 @@ const NotifierRendererComponent = forwardRef<
   const isHidingRef = useRef(false);
 
   const onStartHiding = () => {
-    isHidingRef.current = true;
     clearTimeout(hideTimerRef.current);
     // should be called last, because it can show or hide notifications
     notification.onStartHiding?.();
@@ -81,6 +80,7 @@ const NotifierRendererComponent = forwardRef<
 
   const hideNotification = (callback?: Animated.EndCallback) => {
     if (isHidingRef.current) return;
+    isHidingRef.current = true;
 
     updateHiddenValueByDirection(notification.exitTo);
 
@@ -131,6 +131,8 @@ const NotifierRendererComponent = forwardRef<
       ...notification.showAnimationConfig.config,
       toValue: AnimationState.Shown,
     }).start(() => {
+      // the notification started hiding before it was completely shown
+      if (isHidingRef.current) return;
       setHideTimer();
       notification.onShown?.();
     });
@@ -170,6 +172,7 @@ const NotifierRendererComponent = forwardRef<
       return;
     }
 
+    isHidingRef.current = true;
     updateHiddenValueByDirection(swipedOutDirection);
 
     Animated[notification.swipeOutAnimationConfig.method](animationState, {
