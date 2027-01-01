@@ -3,6 +3,7 @@ import {
   memo,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
 } from 'react';
@@ -69,7 +70,7 @@ const NotifierRendererComponent = forwardRef<
 
   // the notification can be updated while the timer or animation is running, so they should use parameters from this ref
   const latestNotification = useRef(notification);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latestNotification.current = notification;
   }, [notification]);
 
