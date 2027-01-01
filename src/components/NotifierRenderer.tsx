@@ -79,10 +79,10 @@ const NotifierRendererComponent = forwardRef<
     latestNotification.current.onStartHiding?.();
   };
 
-  const onHidingAnimationFinished = (result: Animated.EndResult) => {
-    if (!result.finished) {
-      return;
-    }
+  const onHidingAnimationFinished = () => {
+    // it was shown again
+    // don't check "finished" here, the animation can also be stopped by StrictMode or when the screen is frozen
+    if (!isHidingRef.current) return;
     onHiddenCallback();
     // should be called last, because it can show the same notification again
     latestNotification.current.onHidden?.();
@@ -100,7 +100,7 @@ const NotifierRendererComponent = forwardRef<
       ...hideAnimationConfig.config,
       toValue: AnimationState.Hidden,
     }).start((result) => {
-      onHidingAnimationFinished(result);
+      onHidingAnimationFinished();
       callback?.(result);
     });
 
@@ -179,7 +179,7 @@ const NotifierRendererComponent = forwardRef<
     if (isDraggingRef.current) {
       clearTimeout(hideTimerRef.current);
     }
-    if (nativeEvent.oldState !== State.ACTIVE) {
+    if (nativeEvent.oldState !== State.ACTIVE || isHidingRef.current) {
       return;
     }
     setHideTimer();
