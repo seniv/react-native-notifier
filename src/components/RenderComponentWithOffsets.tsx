@@ -35,7 +35,8 @@ export const RenderComponentWithOffsets = memo(
           {...props}
         />
       ),
-      [offsets]
+      // "offsets" is a new object on every render, and new ViewWithOffsets would re-mount everything inside of it
+      [offsets.top, offsets.right, offsets.bottom, offsets.left]
     );
 
     const { Component } = notification;
