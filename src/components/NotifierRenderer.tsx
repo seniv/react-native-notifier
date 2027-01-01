@@ -65,6 +65,7 @@ const NotifierRendererComponent = forwardRef<
   const hideTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const isHidingRef = useRef(false);
   const isShownRef = useRef(false);
+  const isDraggingRef = useRef(false);
 
   // the notification can be updated while the timer or animation is running, so they should use parameters from this ref
   const latestNotification = useRef(notification);
@@ -109,8 +110,9 @@ const NotifierRendererComponent = forwardRef<
   const setHideTimer = () => {
     const { duration } = latestNotification.current;
     clearTimeout(hideTimerRef.current);
-    // the timer starts only when the notification is completely shown
-    if (isShownRef.current && duration && !isNaN(duration)) {
+    // the timer works only when the notification is completely shown and the user doesn't drag it
+    if (!isShownRef.current || isDraggingRef.current) return;
+    if (duration && !isNaN(duration)) {
       hideTimerRef.current = setTimeout(hideNotification, duration);
     }
   };
@@ -173,7 +175,8 @@ const NotifierRendererComponent = forwardRef<
   const onHandlerStateChange = ({
     nativeEvent,
   }: PanGestureHandlerStateChangeEvent) => {
-    if (nativeEvent.state === State.ACTIVE) {
+    isDraggingRef.current = nativeEvent.state === State.ACTIVE;
+    if (isDraggingRef.current) {
       clearTimeout(hideTimerRef.current);
     }
     if (nativeEvent.oldState !== State.ACTIVE) {
