@@ -103,7 +103,11 @@ const NotifierManagerComponent = React.forwardRef<
 
   const hideById = useCallback(
     (id: string | number, callback?: Animated.EndCallback) => {
-      if (id !== currentNotificationId.current) return;
+      if (id !== currentNotificationId.current) {
+        // it can wait in the queue
+        callStack.current = callStack.current.filter((item) => item.id !== id);
+        return;
+      }
       return hideNotification(callback);
     },
     [hideNotification]

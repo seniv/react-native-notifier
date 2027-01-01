@@ -425,7 +425,7 @@ export interface ShowNotificationReturnType<
    *
    * Returns true if notification was updated */
   update(params: UpdateNotificationParams<ComponentType>): boolean;
-  /** Hide this exact notification */
+  /** Hide this exact notification. If it waits in the queue - it will be removed from the queue. */
   hide(onHidden?: Animated.EndCallback): void;
   /** Shakes this exact notification to attract the user's attention. If pass true as the first parameter, the `duration` timer will reset(prolong) */
   shake(resetTimer?: boolean): void;
@@ -483,7 +483,7 @@ export interface NotifierInterface {
   /** Is notification with provided ID currently visible */
   isVisibleById(id: string | number): boolean;
 
-  /** Hide notification by ID */
+  /** Hide notification by ID. If it waits in the queue - it will be removed from the queue. */
   hideById(id: string | number, onHidden?: Animated.EndCallback): void;
 }
 
