@@ -137,7 +137,9 @@ const NotifierRendererComponent = forwardRef<
     // show it again if it's hiding
     if (isHidingRef.current) {
       isHidingRef.current = false;
-      startShowAnimation();
+      animationState.stopAnimation();
+      // otherwise it will be started when the layout is ready
+      if (isLayoutReady) startShowAnimation();
     }
   };
 

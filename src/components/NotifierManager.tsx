@@ -58,7 +58,7 @@ const NotifierManagerComponent = React.forwardRef<
   }, []);
 
   const resetNotificationTimer = useCallback(() => {
-    if (!currentNotificationId.current) return;
+    if (!currentNotificationId.current || isCurrentHidden.current) return;
 
     notificationRef.current?.resetTimer?.();
   }, []);
