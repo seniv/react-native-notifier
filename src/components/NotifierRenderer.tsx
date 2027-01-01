@@ -161,6 +161,8 @@ const NotifierRendererComponent = forwardRef<
     if (isHidingRef.current || !isLayoutReady) return;
 
     startShowAnimation();
+    // effects can run again (e.g. inside of <Activity>), start the timer that was stopped by the cleanup
+    setHideTimer();
 
     return () => {
       clearTimeout(hideTimerRef.current);
