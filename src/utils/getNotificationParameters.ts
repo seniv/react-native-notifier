@@ -1,6 +1,5 @@
 import type React from 'react';
 import { Platform } from 'react-native';
-import hashSum from 'hash-sum';
 import type {
   Direction,
   Notification,
@@ -16,6 +15,7 @@ import {
   animationFunctions,
   shakingConfigs,
 } from '../parameters';
+import { getHashId } from './getHashId';
 
 const getDefaultEnterFromBasedOnPosition = (position?: Position): Direction => {
   if (!position) return 'top';
@@ -98,5 +98,5 @@ export const getNotificationParameters = ({
   if (idStrategy === 'random') {
     return { ...paramsResult, id: Math.random() };
   }
-  return { ...paramsResult, id: hashSum(paramsResult), isHashId: true };
+  return { ...paramsResult, id: getHashId(paramsResult), isHashId: true };
 };

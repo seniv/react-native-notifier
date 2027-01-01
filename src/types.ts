@@ -204,6 +204,7 @@ export interface ShowNotificationParams<
 
   /** Specifies how the ID should be generated if none is manually provided.
    * `hash` - derives an ID from `showNotification` parameters. Multiple calls of the `showNotification` with same parameters will have the same ID.
+   * If some parameters cannot be compared (e.g. there is a ref of a mounted view in `componentProps`), the ID will be random.
    * `random` - creates a random ID
    * @default 'hash' */
   idStrategy?: 'hash' | 'random';
