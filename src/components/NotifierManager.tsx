@@ -195,6 +195,11 @@ const NotifierManagerComponent = React.forwardRef<
           return getNotificationMethodsForId(params.id);
         }
 
+        if (isCurrentHidden.current || pendingHide.current) {
+          // the current notification is already hiding, don't mix it up with the new one, which can have the same ID
+          currentNotificationId.current = Math.random();
+        }
+
         const queueAction: Record<QueueMode, () => void> = {
           standby: () => callStack.current.push(params),
           next: () => callStack.current.unshift(params),
