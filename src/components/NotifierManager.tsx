@@ -21,7 +21,6 @@ import {
   type NotifierRendererMethods,
 } from './NotifierRenderer';
 import { getNotificationParameters } from '../utils/getNotificationParameters';
-import { hasSameContent } from '../utils/hasSameContent';
 
 interface NotifierManagerProps {
   defaultParams: RefObject<ShowNotificationParams>;
@@ -85,6 +84,7 @@ const NotifierManagerComponent = React.forwardRef<
         return {
           ...currentParams,
           ...newParams,
+          isHashId: false,
         };
       });
       // new duration is counted from the moment of the update
@@ -114,7 +114,7 @@ const NotifierManagerComponent = React.forwardRef<
       if (id !== currentNotificationId.current) {
         const callStackItem = callStack.current.find((item) => item.id === id);
         if (callStackItem) {
-          Object.assign(callStackItem, params);
+          Object.assign(callStackItem, params, { isHashId: false });
         }
         return !!callStackItem;
       }
@@ -162,13 +162,13 @@ const NotifierManagerComponent = React.forwardRef<
           !pendingHide.current &&
           duplicateBehavior !== 'proceed'
         ) {
-          if (duplicateBehavior !== 'ignore') {
+          if (params.isHashId && duplicateBehavior !== 'ignore') {
             // it looks the same, but callbacks can be different, e.g. "onPress" that opens another chat
             setCurrentNotification((current) =>
-              current && hasSameContent(current, params)
+              current?.isHashId
                 ? {
                     ...current,
-                    onPress: params.onPress ?? current.onPress,
+                    onPress: params.onPress,
                     componentProps: params.componentProps,
                   }
                 : current

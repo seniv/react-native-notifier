@@ -92,14 +92,11 @@ export const getNotificationParameters = ({
     queueMode: params.queueMode ?? 'reset',
   };
 
-  let id = paramsResult.id;
-  if (!id) {
-    if (idStrategy === 'random') {
-      id = Math.random();
-    } else {
-      id = hashSum(paramsResult);
-    }
+  if (paramsResult.id) {
+    return { ...paramsResult, id: paramsResult.id };
   }
-
-  return { ...paramsResult, id };
+  if (idStrategy === 'random') {
+    return { ...paramsResult, id: Math.random() };
+  }
+  return { ...paramsResult, id: hashSum(paramsResult), isHashId: true };
 };

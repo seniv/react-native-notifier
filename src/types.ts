@@ -183,7 +183,7 @@ export interface ShowNotificationParams<
    * - `shake` - shake the notification
    * - `shakeAndResetTimer` - shake the notification and reset the `duration` timer
    *
-   * If the notification has the same content, `onPress` and `componentProps` from the latest call will be used (except for `ignore`).
+   * If the ID is not set manually, `onPress` and `componentProps` from the latest call will be used (except for `ignore`).
    * @default 'shakeAndResetTimer' */
   duplicateBehavior?: DuplicateBehavior;
 
@@ -395,7 +395,10 @@ export type Notification = Omit<
       | 'id'
       | 'shakingConfig'
     >
-  >;
+  > & {
+    /** `true` if the ID is a hash of the parameters, and they were not updated after that */
+    isHashId?: boolean;
+  };
 
 export interface NotifierProps extends ShowNotificationParams {
   /** If set to `true`, global `Notifier` methods will not control this component.
