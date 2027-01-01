@@ -82,8 +82,15 @@ const NotifierManagerComponent = React.forwardRef<
       setCurrentNotification((currentParams) => {
         if (!currentParams) return currentParams;
         return {
-          ...currentParams,
-          ...newParams,
+          // sets default values if some of the new parameters are "undefined"
+          ...getNotificationParameters({
+            defaultParamsProps,
+            functionParams: {
+              ...currentParams,
+              ...newParams,
+              duration: newParams.duration ?? currentParams.duration,
+            },
+          }),
           isHashId: false,
         };
       });
@@ -93,7 +100,7 @@ const NotifierManagerComponent = React.forwardRef<
       }
       return true;
     },
-    []
+    [defaultParamsProps]
   );
 
   const isNotificationVisible = useCallback(
