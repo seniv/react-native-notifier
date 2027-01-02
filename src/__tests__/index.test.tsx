@@ -1,5 +1,5 @@
 import 'react-native-gesture-handler/jestSetup';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Activity, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
   Button,
@@ -1225,6 +1225,35 @@ describe.each([
       await wait(500 + 2 * ANIMATION);
 
       expect(visible()).toEqual([]);
+    });
+
+    it('is hidden by the timer after "Activity" becomes visible again', async () => {
+      const onShown = jest.fn();
+      const App = ({ mode }: { mode: 'visible' | 'hidden' }) => (
+        <Activity mode={mode}>
+          <NotifierRoot
+            showAnimationConfig={animationConfig}
+            hideAnimationConfig={animationConfig}
+          />
+        </Activity>
+      );
+      await render(<App mode="visible" />);
+
+      await act(() => {
+        show('first', { duration: 500, onShown });
+        show('second', { queueMode: 'standby' });
+      });
+      await wait(ANIMATION);
+      await screen.rerender(<App mode="hidden" />);
+      expect(visible()).toEqual([]);
+      await act(() => jest.advanceTimersByTime(1000));
+      await screen.rerender(<App mode="visible" />);
+      await wait(ANIMATION);
+      expect(visible()).toEqual(['first']);
+
+      await wait(500 + 2 * ANIMATION);
+      expect(onShown).toHaveBeenCalledTimes(1);
+      expect(visible()).toEqual(['second']);
     });
 
     it('can be hidden again from the callback of interrupted "hide"', async () => {
