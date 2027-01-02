@@ -15,7 +15,11 @@ import {
 } from 'react-native-gesture-handler';
 import { Animated, View } from 'react-native';
 import { styles, positionStyles } from '../styles';
-import { AnimationState, type Notification } from '../types';
+import {
+  AnimationState,
+  type AnimationEndCallback,
+  type Notification,
+} from '../types';
 import { getSwipedOutDirection } from '../utils/animationDirection';
 import { RenderComponentWithOffsets } from './RenderComponentWithOffsets';
 import { useShaking } from '../hooks/useShaking';
@@ -24,7 +28,7 @@ import { useSwipeAnimationValues } from '../hooks/useSwipeAnimationValues';
 import { FullWindowOverlay } from './FullWindowOverlay';
 
 export interface NotifierRendererMethods {
-  hideNotification(callback?: Animated.EndCallback): void;
+  hideNotification(callback?: AnimationEndCallback): void;
   shake(): void;
   resetTimer(): void;
   updateDuration(duration: number): void;
@@ -89,7 +93,7 @@ const NotifierRendererComponent = forwardRef<
     latestNotification.current.onHidden?.();
   };
 
-  const hideNotification = (callback?: Animated.EndCallback) => {
+  const hideNotification = (callback?: AnimationEndCallback) => {
     if (isHidingRef.current) return;
     isHidingRef.current = true;
 

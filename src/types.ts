@@ -1,12 +1,11 @@
 import { NotificationComponent } from './ui-components/Notification';
 import {
   Animated,
-  View,
   type StyleProp,
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
-import type { ElementType } from 'react';
+import type { ElementType, ReactElement } from 'react';
 
 interface OptionalNativeDriver {
   useNativeDriver?: boolean;
@@ -45,9 +44,11 @@ export type Position =
   | 'bottomLeft'
   | 'bottomRight';
 
-type AnimatedViewProps = React.ComponentProps<
-  Animated.AnimatedComponent<typeof View>
->;
+type AnimatedViewProps = React.ComponentProps<typeof Animated.View>;
+
+/** `finished` is `false` if the animation was interrupted */
+export type AnimationEndCallback = (result: { finished: boolean }) => void;
+
 export interface AnimationFunctionParams {
   /** value from params, internally used in default animationFunction to limit swipe direction. */
   swipeDirection: SwipeDirection;
@@ -117,7 +118,7 @@ export interface Offsets {
 
 export type ViewWithOffsetsComponent = (
   props: { mode?: 'padding' | 'margin' } & ViewProps
-) => JSX.Element;
+) => ReactElement;
 
 export interface NotifierComponentProps {
   /** `title` param from `showNotification` function */
@@ -134,7 +135,7 @@ export interface NotifierComponentProps {
    */
   ViewWithOffsets: ViewWithOffsetsComponent;
   /** A function that hides the notification. Almost like the `Notifier.hideNotification`, but it ensures that it will hide this exact notification. */
-  hide: (callback?: Animated.EndCallback) => void;
+  hide: (callback?: AnimationEndCallback) => void;
   /** The same parameter that is passed to the `animationFunction`. Can be useful to animate something inside the component based on the `animationFunctionParams.animationState` */
   animationFunctionParams: AnimationFunctionParams;
 }
@@ -142,7 +143,7 @@ export interface NotifierComponentProps {
 // Only declare the parameters actually used by the components
 export interface InternalNotifierComponentProps
   extends Pick<NotifierComponentProps, 'title' | 'description'> {
-  ViewWithOffsets: (props: Pick<ViewProps, 'style'>) => JSX.Element;
+  ViewWithOffsets: (props: Pick<ViewProps, 'style'>) => ReactElement;
 }
 
 export type DuplicateBehavior =
@@ -427,7 +428,7 @@ export interface ShowNotificationReturnType<
    * Returns true if notification was updated */
   update(params: UpdateNotificationParams<ComponentType>): boolean;
   /** Hide this exact notification. If it waits in the queue - it will be removed from the queue. */
-  hide(onHidden?: Animated.EndCallback): void;
+  hide(onHidden?: AnimationEndCallback): void;
   /** Shakes this exact notification to attract the user's attention. If pass true as the first parameter, the `duration` timer will reset(prolong) */
   shake(resetTimer?: boolean): void;
   /** Is this exact notification visible */
@@ -460,7 +461,7 @@ export interface NotifierInterface {
   isNotificationVisible(): boolean;
 
   /** Hide currently visible notification and run callback function when notification completely hidden. */
-  hideNotification(onHidden?: Animated.EndCallback): void;
+  hideNotification(onHidden?: AnimationEndCallback): void;
 
   /** Clear [notifications queue](#queue-mode) and optionally hide currently displayed notification.
    *
@@ -485,7 +486,7 @@ export interface NotifierInterface {
   isVisibleById(id: string | number): boolean;
 
   /** Hide notification by ID. If it waits in the queue - it will be removed from the queue. */
-  hideById(id: string | number, onHidden?: Animated.EndCallback): void;
+  hideById(id: string | number, onHidden?: AnimationEndCallback): void;
 }
 
 export interface GlobalNotifierInterface

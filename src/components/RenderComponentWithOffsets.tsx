@@ -1,6 +1,7 @@
 import { memo, useCallback } from 'react';
-import { Animated, View } from 'react-native';
+import { View } from 'react-native';
 import type {
+  AnimationEndCallback,
   AnimationFunctionParams,
   Notification,
   ViewWithOffsetsComponent,
@@ -9,7 +10,7 @@ import { useOffsets } from '../hooks/useOffsets';
 
 interface RenderComponentWithOffsetsProps {
   notification: Notification;
-  hide: (callback?: Animated.EndCallback) => void;
+  hide: (callback?: AnimationEndCallback) => void;
   animationFunctionParams: AnimationFunctionParams;
 }
 export const RenderComponentWithOffsets = memo(

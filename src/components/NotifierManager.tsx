@@ -7,8 +7,8 @@ import React, {
   useState,
   type RefObject,
 } from 'react';
-import { Animated } from 'react-native';
 import type {
+  AnimationEndCallback,
   ShowNotificationParams,
   NotifierInterface,
   Notification,
@@ -41,13 +41,13 @@ const NotifierManagerComponent = React.forwardRef<
   // true when the current notification is already hidden
   const isCurrentHidden = useRef(false);
   // "hideNotification" call that waits until the notification is rendered
-  const pendingHide = useRef<{ callback?: Animated.EndCallback }>();
+  const pendingHide = useRef<{ callback?: AnimationEndCallback }>();
   const callStack = useRef<Array<Notification>>([]);
   const notificationRef = useRef<NotifierRendererMethods>(null);
   const [currentNotification, setCurrentNotification] =
     useState<Notification>();
 
-  const hideNotification = useCallback((callback?: Animated.EndCallback) => {
+  const hideNotification = useCallback((callback?: AnimationEndCallback) => {
     if (!currentNotificationId.current || isCurrentHidden.current) return;
 
     if (notificationRef.current) {
@@ -109,7 +109,7 @@ const NotifierManagerComponent = React.forwardRef<
   );
 
   const hideById = useCallback(
-    (id: string | number, callback?: Animated.EndCallback) => {
+    (id: string | number, callback?: AnimationEndCallback) => {
       if (id !== currentNotificationId.current) {
         // it can wait in the queue
         callStack.current = callStack.current.filter((item) => item.id !== id);
@@ -149,7 +149,7 @@ const NotifierManagerComponent = React.forwardRef<
 
   const getNotificationMethodsForId = useCallback(
     (id: string | number): ShowNotificationReturnType<any> => ({
-      hide: (callback?: Animated.EndCallback) => hideById(id, callback),
+      hide: (callback?: AnimationEndCallback) => hideById(id, callback),
       update: (params: UpdateNotificationParams<any>) => updateById(id, params),
       shake: (resetTimerParam?: boolean) => shakeById(id, resetTimerParam),
       isVisible: () => isVisibleById(id),
