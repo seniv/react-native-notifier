@@ -67,6 +67,7 @@
     "@evilmartians/lefthook": "^1.5.0",
     "@react-native/eslint-config": "^0.76.5",
     "@release-it/conventional-changelog": "^5.0.0",
+    "@testing-library/react-native": "^13.3.3",
     "@types/hash-sum": "^1.0.2",
     "@types/jest": "^29.5.5",
     "@types/react": "^18.2.44",
@@ -82,6 +83,7 @@
     "react-native-builder-bob": "^0.26.0",
     "react-native-gesture-handler": "^2.17.1",
     "react-native-safe-area-context": "^5.0.0",
+    "react-test-renderer": "18.3.1",
     "release-it": "^15.0.0",
     "typescript": "^5.2.2"
   },
