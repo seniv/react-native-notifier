@@ -13,7 +13,7 @@ import {
   TouchableWithoutFeedback,
   type PanGestureHandlerStateChangeEvent,
 } from 'react-native-gesture-handler';
-import { Animated, View } from 'react-native';
+import { Animated, View, type ViewInstance } from 'react-native';
 import { styles, positionStyles } from '../styles';
 import {
   AnimationState,
@@ -52,13 +52,13 @@ const NotifierRendererComponent = forwardRef<
   NotifierRendererMethods,
   NotifierRendererProps
 >(({ notification, onHiddenCallback }, notificationRef) => {
+  const ref = useRef<ViewInstance>(null);
   const {
     layoutAnimationValues,
     onLayout,
     updateHiddenValueByDirection,
-    ref,
     isLayoutReady,
-  } = useLayout(notification);
+  } = useLayout(notification, ref);
   const { shake, shakingAnimationValues } = useShaking(notification);
 
   const { onGestureEvent, resetSwipeAnimation, swipeAnimationValues } =
@@ -67,7 +67,7 @@ const NotifierRendererComponent = forwardRef<
   const animationState = useRef(
     new Animated.Value(AnimationState.Hidden)
   ).current;
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout>>(null);
   const isHidingRef = useRef(false);
   const isShownRef = useRef(false);
   const isDraggingRef = useRef(false);

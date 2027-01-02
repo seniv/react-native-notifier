@@ -41,7 +41,7 @@ const NotifierManagerComponent = React.forwardRef<
   // true when the current notification is already hidden
   const isCurrentHidden = useRef(false);
   // "hideNotification" call that waits until the notification is rendered
-  const pendingHide = useRef<{ callback?: AnimationEndCallback }>();
+  const pendingHide = useRef<{ callback?: AnimationEndCallback }>(null);
   const callStack = useRef<Array<Notification>>([]);
   const notificationRef = useRef<NotifierRendererMethods>(null);
   const [currentNotification, setCurrentNotification] =
@@ -224,7 +224,7 @@ const NotifierManagerComponent = React.forwardRef<
       }
       currentNotificationId.current = params.id;
       isCurrentHidden.current = false;
-      pendingHide.current = undefined;
+      pendingHide.current = null;
       setCurrentNotification(params);
 
       return getNotificationMethodsForId(params.id);
@@ -288,7 +288,7 @@ const NotifierManagerComponent = React.forwardRef<
     if (currentNotification) {
       if (pendingHide.current) {
         const { callback } = pendingHide.current;
-        pendingHide.current = undefined;
+        pendingHide.current = null;
         notificationRef.current?.hideNotification(callback);
       }
       return;

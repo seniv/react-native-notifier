@@ -1,6 +1,13 @@
 import 'react-native-gesture-handler/jestSetup';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Button, Text, View } from 'react-native';
+import {
+  Animated,
+  Button,
+  NativeModules,
+  Text,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { State } from 'react-native-gesture-handler';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import {
@@ -36,6 +43,31 @@ jest.mock(
 
 // native methods of "View" are mocked by React Native
 const { measureInWindow } = (View as any).prototype;
+
+// React Native ends all mocked animations in 16 ms and doesn't stop them, but it's important for these tests
+const mockNativeAnimations = () => {
+  const { startAnimatingNode, stopAnimation } =
+    NativeModules.NativeAnimatedModule;
+  const running = new Map<number, () => void>();
+
+  startAnimatingNode.mockImplementation(
+    (
+      id: number,
+      _node: number,
+      { frames = [] }: { frames?: number[] },
+      onEnd: (result: { finished: boolean }) => void
+    ) => {
+      const end = (finished: boolean) => {
+        clearTimeout(timer);
+        running.delete(id);
+        onEnd({ finished });
+      };
+      const timer = setTimeout(() => end(true), frames.length * 16);
+      running.set(id, () => end(false));
+    }
+  );
+  stopAnimation.mockImplementation((id: number) => running.get(id)?.());
+};
 
 const ANIMATION_DURATION = 100;
 const animationConfig: AnimationConfig = {
@@ -127,6 +159,7 @@ describe.each([
 
   beforeEach(() => {
     jest.useFakeTimers();
+    mockNativeAnimations();
     mockFabricEnabled = isFabric;
     measureInWindow.mockImplementation(
       (callback: (...args: number[]) => void) => callback(0, 0, 400, 80)
@@ -896,7 +929,7 @@ describe.each([
         const Row = (_props: { data: object }) => null;
         const values: Record<string, unknown> = {};
         const Screen = () => {
-          const ref = useRef<View>(null);
+          const ref = useRef<ViewInstance>(null);
           const opacity = useRef(new Animated.Value(1)).current;
           values.JSX = <Text>icon</Text>;
           values['Animated.Value'] = opacity;

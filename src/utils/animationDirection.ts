@@ -9,6 +9,11 @@ interface LimitTranslateBySwipeDirectionParams {
   translateY: Animated.Value;
 }
 
+type TranslateValue =
+  | number
+  | Animated.Value
+  | Animated.AnimatedInterpolation<number>;
+
 /**
  * Clamp `translateX` and `translateY` values depending on the `swipeDirection`
  */
@@ -16,7 +21,10 @@ export const limitTranslateBySwipeDirection = ({
   swipeDirection,
   translateX,
   translateY,
-}: LimitTranslateBySwipeDirectionParams) => {
+}: LimitTranslateBySwipeDirectionParams): {
+  translateX: TranslateValue;
+  translateY: TranslateValue;
+} => {
   switch (swipeDirection) {
     case 'top':
       return {

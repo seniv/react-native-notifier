@@ -8,9 +8,6 @@ import { useAppStore } from '../store';
 
 export const HomeTabScreen = () => {
   const toggleStatusBar = useAppStore((state) => state.toggleStatusBar);
-  const toggleStatusBarTranslucent = useAppStore(
-    (state) => state.toggleStatusBarTranslucent
-  );
 
   return (
     <ScrollView>
@@ -155,13 +152,7 @@ export const HomeTabScreen = () => {
       />
       <Button title="Hide" onPress={() => Notifier.hideNotification()} />
       {isAndroid && (
-        <>
-          <Button title="Toggle Status Bar" onPress={toggleStatusBar} />
-          <Button
-            title="Toggle Status Bar Translucent"
-            onPress={toggleStatusBarTranslucent}
-          />
-        </>
+        <Button title="Toggle Status Bar" onPress={toggleStatusBar} />
       )}
     </ScrollView>
   );

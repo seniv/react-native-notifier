@@ -6,11 +6,6 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "notifier.example"
@@ -24,7 +19,6 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    },
-    "newArchEnabled": false
+    }
   }
 }

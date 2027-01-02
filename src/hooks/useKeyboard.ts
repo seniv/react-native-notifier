@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Keyboard, Platform, type KeyboardEventListener } from 'react-native';
+import { Keyboard, Platform, type KeyboardEvent } from 'react-native';
 import type { Notification } from '../types';
 
 export const useKeyboard = ({
@@ -15,11 +15,11 @@ export const useKeyboard = ({
   useEffect(() => {
     if (ignoreKeyboard) return;
 
-    const onShow: KeyboardEventListener = ({ endCoordinates }) => {
+    const onShow = ({ endCoordinates }: KeyboardEvent) => {
       setKeyboardHeight(endCoordinates.height);
       setKeyboardVisible(true);
     };
-    const onHide: KeyboardEventListener = () => {
+    const onHide = () => {
       setKeyboardHeight(0);
       setKeyboardVisible(false);
     };
