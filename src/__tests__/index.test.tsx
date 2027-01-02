@@ -1,6 +1,13 @@
 import 'react-native-gesture-handler/jestSetup';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Button, Text, View } from 'react-native';
+import { Activity, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Animated,
+  Button,
+  NativeModules,
+  Text,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { State } from 'react-native-gesture-handler';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import {
@@ -36,6 +43,31 @@ jest.mock(
 
 // native methods of "View" are mocked by React Native
 const { measureInWindow } = (View as any).prototype;
+
+// React Native ends all mocked animations in 16 ms and doesn't stop them, but it's important for these tests
+const mockNativeAnimations = () => {
+  const { startAnimatingNode, stopAnimation } =
+    NativeModules.NativeAnimatedModule;
+  const running = new Map<number, () => void>();
+
+  startAnimatingNode.mockImplementation(
+    (
+      id: number,
+      _node: number,
+      { frames = [] }: { frames?: number[] },
+      onEnd: (result: { finished: boolean }) => void
+    ) => {
+      const end = (finished: boolean) => {
+        clearTimeout(timer);
+        running.delete(id);
+        onEnd({ finished });
+      };
+      const timer = setTimeout(() => end(true), frames.length * 16);
+      running.set(id, () => end(false));
+    }
+  );
+  stopAnimation.mockImplementation((id: number) => running.get(id)?.());
+};
 
 const ANIMATION_DURATION = 100;
 const animationConfig: AnimationConfig = {
@@ -75,13 +107,11 @@ const show = (
     ...params,
   })!;
 
-// Platforms are different in the type of the React root (concurrent root doesn't render synchronously),
-// and in the way how dimensions of the notification are measured
+// Platforms are different in the way how dimensions of the notification are measured
 describe.each([
-  { platform: 'old architecture', isConcurrentRoot: false, isFabric: false },
-  { platform: 'new architecture', isConcurrentRoot: true, isFabric: true },
-  { platform: 'web', isConcurrentRoot: true, isFabric: false },
-])('$platform', ({ isConcurrentRoot, isFabric }) => {
+  { platform: 'new architecture', isFabric: true },
+  { platform: 'web', isFabric: false },
+])('$platform', ({ isFabric }) => {
   const renderNotifier = (children?: ReactNode) =>
     render(
       <NotifierWrapper
@@ -91,17 +121,16 @@ describe.each([
         containerProps={{ testID: 'notification' }}
       >
         {children}
-      </NotifierWrapper>,
-      { concurrentRoot: isConcurrentRoot }
+      </NotifierWrapper>
     );
 
-  const wait = (ms: number) => {
+  const wait = async (ms: number) => {
     for (let passed = 0; passed < ms; passed += 10) {
       // there is no native side that would call "onLayout"
-      screen
-        .queryAllByTestId('title')
-        .forEach((title) => fireEvent(title, 'layout'));
-      act(() => jest.advanceTimersByTime(10));
+      for (const title of screen.queryAllByTestId('title')) {
+        await fireEvent(title, 'layout');
+      }
+      await act(() => jest.advanceTimersByTime(10));
     }
   };
 
@@ -112,7 +141,7 @@ describe.each([
 
   const changeGestureState = (state: State, oldState: State, y: number) => {
     const notification = screen.getByTestId('notification');
-    fireEvent(notification, 'gestureHandlerStateChange', {
+    return fireEvent(notification, 'gestureHandlerStateChange', {
       nativeEvent: {
         handlerTag: notification.props.handlerTag,
         state,
@@ -127,6 +156,7 @@ describe.each([
 
   beforeEach(() => {
     jest.useFakeTimers();
+    mockNativeAnimations();
     mockFabricEnabled = isFabric;
     measureInWindow.mockImplementation(
       (callback: (...args: number[]) => void) => callback(0, 0, 400, 80)
@@ -134,97 +164,97 @@ describe.each([
   });
 
   describe('basic behavior', () => {
-    it('hides the notification when "duration" is over', () => {
+    it('hides the notification when "duration" is over', async () => {
       const onShown = jest.fn();
       const onHidden = jest.fn();
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', { duration: 1000, onShown, onHidden });
       });
-      wait(ANIMATION);
+      await wait(ANIMATION);
       expect(onShown).toHaveBeenCalledTimes(1);
 
-      wait(800);
+      await wait(800);
       expect(visible()).toEqual(['first']);
 
-      wait(200 + ANIMATION);
+      await wait(200 + ANIMATION);
       expect(visible()).toEqual([]);
       expect(onHidden).toHaveBeenCalledTimes(1);
       expect(Notifier.isNotificationVisible()).toBe(false);
     });
 
-    it('shows queued notifications one by one', () => {
-      renderNotifier();
+    it('shows queued notifications one by one', async () => {
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', { duration: 500 });
       });
-      wait(ANIMATION);
-      act(() => {
+      await wait(ANIMATION);
+      await act(() => {
         show('second', { duration: 500, queueMode: 'standby' });
         show('third', { duration: 500, queueMode: 'standby' });
       });
 
-      wait(300);
+      await wait(300);
       expect(visible()).toEqual(['first']);
-      wait(500);
+      await wait(500);
       expect(visible()).toEqual(['second']);
-      wait(500 + 2 * ANIMATION);
+      await wait(500 + 2 * ANIMATION);
       expect(visible()).toEqual(['third']);
-      wait(500 + 2 * ANIMATION);
+      await wait(500 + 2 * ANIMATION);
       expect(visible()).toEqual([]);
     });
 
-    it('hides the notification by swipe', () => {
+    it('hides the notification by swipe', async () => {
       const onHidden = jest.fn();
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', { onHidden });
       });
-      wait(ANIMATION);
-      startDragging();
-      release(-50);
-      wait(ANIMATION);
+      await wait(ANIMATION);
+      await startDragging();
+      await release(-50);
+      await wait(ANIMATION);
 
       expect(visible()).toEqual([]);
       expect(onHidden).toHaveBeenCalledTimes(1);
     });
 
-    it('does not hide the notification by press when "hideOnPress" is false', () => {
+    it('does not hide the notification by press when "hideOnPress" is false', async () => {
       const onPress = jest.fn();
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', { hideOnPress: false, onPress });
       });
-      wait(ANIMATION);
-      press();
-      wait(ANIMATION);
+      await wait(ANIMATION);
+      await press();
+      await wait(ANIMATION);
 
       expect(onPress).toHaveBeenCalledTimes(1);
       expect(visible()).toEqual(['first']);
     });
 
-    it('starts the timer after the "showing" animation, even if "duration" is shorter', () => {
+    it('starts the timer after the "showing" animation, even if "duration" is shorter', async () => {
       const events: string[] = [];
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', {
           duration: ANIMATION_DURATION / 5,
           onShown: () => events.push('onShown'),
           onStartHiding: () => events.push('onStartHiding'),
         });
       });
-      wait(3 * ANIMATION);
+      await wait(3 * ANIMATION);
 
       expect(events).toEqual(['onShown', 'onStartHiding']);
       expect(visible()).toEqual([]);
     });
 
-    it('does not mount the content again when it is updated or shown again', () => {
+    it('does not mount the content again when it is updated or shown again', async () => {
       const onMount = jest.fn();
       const Content = () => {
         useEffect(() => onMount(), []);
@@ -237,73 +267,73 @@ describe.each([
       );
       const showCustom = () =>
         Notifier.showNotification({ Component: Custom, duration: 0 });
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         showCustom();
       });
-      wait(ANIMATION);
-      act(() => {
+      await wait(ANIMATION);
+      await act(() => {
         showCustom();
       });
-      act(() => {
+      await act(() => {
         Notifier.updateNotification({ title: 'updated' });
       });
-      wait(ANIMATION);
+      await wait(ANIMATION);
 
       expect(onMount).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('user holds the notification', () => {
-    it('is not hidden by the timer until it is released', () => {
+    it('is not hidden by the timer until it is released', async () => {
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = show('first', { duration: 500 });
       });
-      wait(ANIMATION);
-      startDragging();
-      wait(1000);
-      act(() => {
+      await wait(ANIMATION);
+      await startDragging();
+      await wait(1000);
+      await act(() => {
         notification.update({ duration: 300 });
       });
-      wait(1000);
+      await wait(1000);
       expect(visible()).toEqual(['first']);
 
-      release(0);
-      wait(300 + ANIMATION);
+      await release(0);
+      await wait(300 + ANIMATION);
       expect(visible()).toEqual([]);
     });
 
-    it('is not hidden by the timer when dragging started before it was completely shown', () => {
-      renderNotifier();
+    it('is not hidden by the timer when dragging started before it was completely shown', async () => {
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', { duration: 500 });
       });
-      wait(ANIMATION_DURATION / 2);
-      startDragging();
-      wait(1000);
+      await wait(ANIMATION_DURATION / 2);
+      await startDragging();
+      await wait(1000);
 
       expect(visible()).toEqual(['first']);
     });
 
-    it('calls "onStartHiding" once when it is swiped while hiding', () => {
+    it('calls "onStartHiding" once when it is swiped while hiding', async () => {
       const onStartHiding = jest.fn();
       const onHidden = jest.fn();
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', { onStartHiding, onHidden });
       });
-      wait(ANIMATION);
-      startDragging();
-      act(() => Notifier.hideNotification());
-      wait(ANIMATION_DURATION / 2);
-      release(-50);
-      wait(ANIMATION);
+      await wait(ANIMATION);
+      await startDragging();
+      await act(() => Notifier.hideNotification());
+      await wait(ANIMATION_DURATION / 2);
+      await release(-50);
+      await wait(ANIMATION);
 
       expect(onStartHiding).toHaveBeenCalledTimes(1);
       expect(onHidden).toHaveBeenCalledTimes(1);
@@ -312,64 +342,64 @@ describe.each([
   });
 
   describe('queue', () => {
-    it('shows the notification with "next" before other queued notifications', () => {
-      renderNotifier();
+    it('shows the notification with "next" before other queued notifications', async () => {
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first');
         show('second', { queueMode: 'standby' });
         show('third', { queueMode: 'next' });
       });
-      wait(ANIMATION);
-      act(() => Notifier.hideNotification());
-      wait(2 * ANIMATION);
+      await wait(ANIMATION);
+      await act(() => Notifier.hideNotification());
+      await wait(2 * ANIMATION);
 
       expect(visible()).toEqual(['third']);
     });
 
-    it('is cleared by "clearQueue"', () => {
-      renderNotifier();
+    it('is cleared by "clearQueue"', async () => {
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first');
         show('second', { queueMode: 'standby' });
       });
-      wait(ANIMATION);
-      act(() => Notifier.clearQueue());
-      wait(ANIMATION);
+      await wait(ANIMATION);
+      await act(() => Notifier.clearQueue());
+      await wait(ANIMATION);
       expect(visible()).toEqual(['first']);
 
-      act(() => {
+      await act(() => {
         show('second', { queueMode: 'standby' });
       });
-      act(() => Notifier.clearQueue(true));
-      wait(2 * ANIMATION);
+      await act(() => Notifier.clearQueue(true));
+      await wait(2 * ANIMATION);
       expect(visible()).toEqual([]);
     });
 
-    it('does not show the notification that was hidden while it waited in the queue', () => {
+    it('does not show the notification that was hidden while it waited in the queue', async () => {
       let second!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first');
         second = show('second', { queueMode: 'standby' });
         show('third', { queueMode: 'standby' });
       });
-      wait(ANIMATION);
-      act(() => second.hide());
+      await wait(ANIMATION);
+      await act(() => second.hide());
       expect(visible()).toEqual(['first']);
-      act(() => Notifier.hideNotification());
-      wait(2 * ANIMATION);
+      await act(() => Notifier.hideNotification());
+      await wait(2 * ANIMATION);
 
       expect(visible()).toEqual(['third']);
     });
 
-    it('keeps the same notification in the queue when the visible one is hidden', () => {
+    it('keeps the same notification in the queue when the visible one is hidden', async () => {
       let first!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         first = show('first', { id: 'first' });
         show('first', {
           id: 'first',
@@ -377,39 +407,39 @@ describe.each([
           duplicateBehavior: 'proceed',
         });
       });
-      wait(ANIMATION);
-      act(() => first.hide());
-      wait(2 * ANIMATION);
+      await wait(ANIMATION);
+      await act(() => first.hide());
+      await wait(2 * ANIMATION);
 
       expect(visible()).toEqual(['first']);
     });
 
-    it('updates and hides the new notification while the same one is still hiding', () => {
+    it('updates and hides the new notification while the same one is still hiding', async () => {
       let notification!: ReturnType<typeof show>;
       const showAgain = () => {
         show('loading').hide();
         notification = show('loading');
       };
-      renderNotifier();
+      await renderNotifier();
 
-      act(showAgain);
-      act(() => {
+      await act(showAgain);
+      await act(() => {
         notification.update({ title: 'done' });
       });
-      wait(2 * ANIMATION);
+      await wait(2 * ANIMATION);
       expect(visible()).toEqual(['done']);
 
-      act(() => notification.hide());
-      wait(ANIMATION);
-      act(showAgain);
-      act(() => notification.hide());
-      wait(2 * ANIMATION);
+      await act(() => notification.hide());
+      await wait(ANIMATION);
+      await act(showAgain);
+      await act(() => notification.hide());
+      await wait(2 * ANIMATION);
       expect(visible()).toEqual([]);
     });
   });
 
   describe('notification shown when the app mounts', () => {
-    it('can be controlled when it is shown from "useEffect" of a child', () => {
+    it('can be controlled when it is shown from "useEffect" of a child', async () => {
       let notification!: ReturnType<typeof show>;
       const Child = () => {
         useEffect(() => {
@@ -417,19 +447,19 @@ describe.each([
         }, []);
         return null;
       };
-      renderNotifier(<Child />);
-      wait(ANIMATION);
+      await renderNotifier(<Child />);
+      await wait(ANIMATION);
 
       expect(visible()).toEqual(['on mount']);
       expect(notification.isVisible()).toBe(true);
       expect(Notifier.isNotificationVisible()).toBe(true);
 
-      act(() => notification.hide());
-      wait(ANIMATION);
+      await act(() => notification.hide());
+      await wait(ANIMATION);
       expect(visible()).toEqual([]);
     });
 
-    it('is replaced by another one that is shown at the same time', () => {
+    it('is replaced by another one that is shown at the same time', async () => {
       const Child = () => {
         useEffect(() => {
           show('first', { duration: 3000 });
@@ -437,13 +467,13 @@ describe.each([
         }, []);
         return null;
       };
-      renderNotifier(<Child />);
-      wait(2 * ANIMATION);
+      await renderNotifier(<Child />);
+      await wait(2 * ANIMATION);
 
       expect(visible()).toEqual(['second']);
     });
 
-    it('stays visible when the effect runs again', () => {
+    it('stays visible when the effect runs again', async () => {
       const onShown = jest.fn();
       const Child = () => {
         const [step, setStep] = useState(0);
@@ -454,10 +484,10 @@ describe.each([
         }, [step]);
         return null;
       };
-      renderNotifier(<Child />);
-      wait(ANIMATION_DURATION / 2);
+      await renderNotifier(<Child />);
+      await wait(ANIMATION_DURATION / 2);
       expect(onShown).not.toHaveBeenCalled();
-      wait(3 * ANIMATION);
+      await wait(3 * ANIMATION);
 
       expect(onShown).toHaveBeenCalledTimes(1);
       expect(visible()).toEqual(['on mount']);
@@ -468,27 +498,29 @@ describe.each([
   describe('calls in the same tick', () => {
     it.each(['reset', 'immediate'] as const)(
       'replaces the first notification when "queueMode" is "%s"',
-      (queueMode) => {
-        renderNotifier();
+      async (queueMode) => {
+        await renderNotifier();
 
-        act(() => {
+        await act(() => {
           show('first', { duration: 3000 });
           show('second', { duration: 3000, queueMode });
         });
-        wait(2 * ANIMATION);
+        await wait(2 * ANIMATION);
 
         expect(visible()).toEqual(['second']);
       }
     );
 
-    it('hides the notification and calls the callbacks', () => {
+    it('hides the notification and calls the callbacks', async () => {
       const onStartHiding = jest.fn();
       const onHidden = jest.fn();
       const hideCallback = jest.fn();
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => show('first', { onStartHiding, onHidden }).hide(hideCallback));
-      wait(ANIMATION);
+      await act(() =>
+        show('first', { onStartHiding, onHidden }).hide(hideCallback)
+      );
+      await wait(ANIMATION);
 
       expect(visible()).toEqual([]);
       expect(onStartHiding).toHaveBeenCalledTimes(1);
@@ -497,29 +529,29 @@ describe.each([
       expect(hideCallback).toHaveBeenCalledWith({ finished: true });
     });
 
-    it('does not hide the next notification', () => {
-      renderNotifier();
+    it('does not hide the next notification', async () => {
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first').hide();
         show('second', { queueMode: 'standby' });
       });
-      wait(3 * ANIMATION);
+      await wait(3 * ANIMATION);
 
       expect(visible()).toEqual(['second']);
     });
 
     it.each(['shakeAndResetTimer', 'ignore'] as const)(
       'keeps the notification that is shown again after "hide" (%s)',
-      (duplicateBehavior) => {
+      async (duplicateBehavior) => {
         const hideCallback = jest.fn();
-        renderNotifier();
+        await renderNotifier();
 
-        act(() => {
+        await act(() => {
           show('first', { duplicateBehavior }).hide(hideCallback);
           show('first', { duplicateBehavior });
         });
-        wait(3 * ANIMATION);
+        await wait(3 * ANIMATION);
 
         expect(visible()).toEqual(['first']);
         expect(hideCallback).toHaveBeenCalledTimes(1);
@@ -535,114 +567,114 @@ describe.each([
       { from: 5000, to: 1000 },
     ])(
       'counts new "duration" from the moment of the update ($from -> $to)',
-      ({ from, to }) => {
+      async ({ from, to }) => {
         let notification!: ReturnType<typeof show>;
-        renderNotifier();
+        await renderNotifier();
 
-        act(() => {
+        await act(() => {
           notification = show('loading', { duration: from });
         });
-        wait(ANIMATION + 800);
-        act(() => {
+        await wait(ANIMATION + 800);
+        await act(() => {
           notification.update({ title: 'done', duration: to });
         });
 
-        wait(to - 100);
+        await wait(to - 100);
         expect(visible()).toEqual(['done']);
-        wait(100 + ANIMATION);
+        await wait(100 + ANIMATION);
         expect(visible()).toEqual([]);
       }
     );
 
-    it('uses new "duration" when it is updated before the notification is completely shown', () => {
+    it('uses new "duration" when it is updated before the notification is completely shown', async () => {
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = show('loading');
       });
-      wait(ANIMATION_DURATION / 2);
-      act(() => {
+      await wait(ANIMATION_DURATION / 2);
+      await act(() => {
         notification.update({ duration: 1000 });
       });
 
-      wait(900);
+      await wait(900);
       expect(visible()).toEqual(['loading']);
-      wait(300 + ANIMATION);
+      await wait(300 + ANIMATION);
       expect(visible()).toEqual([]);
     });
 
-    it('stops the timer when "duration" is updated to 0', () => {
+    it('stops the timer when "duration" is updated to 0', async () => {
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = show('first', { duration: 1000 });
       });
-      wait(ANIMATION);
-      act(() => {
+      await wait(ANIMATION);
+      await act(() => {
         notification.update({ duration: 0 });
       });
-      wait(3000);
+      await wait(3000);
 
       expect(visible()).toEqual(['first']);
     });
 
-    it('does not restart the timer without "duration"', () => {
+    it('does not restart the timer without "duration"', async () => {
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = show('first', { duration: 1000 });
       });
-      wait(ANIMATION + 700);
-      act(() => {
+      await wait(ANIMATION + 700);
+      await act(() => {
         notification.update({ title: 'updated' });
       });
 
-      wait(100);
+      await wait(100);
       expect(visible()).toEqual(['updated']);
-      wait(200 + ANIMATION);
+      await wait(200 + ANIMATION);
       expect(visible()).toEqual([]);
     });
 
     it.each(['exitTo', 'hideAnimationConfig'])(
       'uses the default value when "%s" is updated to undefined',
-      (param) => {
+      async (param) => {
         let notification!: ReturnType<typeof show>;
-        renderNotifier();
+        await renderNotifier();
 
-        act(() => {
+        await act(() => {
           notification = show('first', { duration: 500 });
         });
-        wait(ANIMATION);
-        act(() => {
+        await wait(ANIMATION);
+        await act(() => {
           notification.update({ [param]: undefined });
         });
-        wait(500 + 3 * ANIMATION);
+        await wait(500 + 3 * ANIMATION);
 
         expect(visible()).toEqual([]);
       }
     );
 
-    it('keeps the current "duration" when it is updated to undefined', () => {
+    it('keeps the current "duration" when it is updated to undefined', async () => {
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = show('first', { duration: 500 });
       });
-      wait(ANIMATION_DURATION / 2);
-      act(() => {
+      await wait(ANIMATION_DURATION / 2);
+      await act(() => {
         notification.update({ duration: undefined });
       });
-      wait(400);
+      await wait(400);
       expect(visible()).toEqual(['first']);
-      wait(100 + 2 * ANIMATION);
+      await wait(100 + 2 * ANIMATION);
       expect(visible()).toEqual([]);
     });
 
-    it('uses updated parameters when the component hides itself right after the update', () => {
+    it('uses updated parameters when the component hides itself right after the update', async () => {
       const onStartHiding = jest.fn();
       const Custom = ({ title, hide }: NotifierComponentProps) => {
         useEffect(() => {
@@ -650,58 +682,58 @@ describe.each([
         }, [title, hide]);
         return <TestNotification title={title} />;
       };
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         Notifier.showNotification({ title: 'loading', Component: Custom });
       });
-      wait(ANIMATION);
-      act(() => {
+      await wait(ANIMATION);
+      await act(() => {
         Notifier.updateNotification({ title: 'done', onStartHiding });
       });
 
       expect(onStartHiding).toHaveBeenCalledTimes(1);
     });
 
-    it('hides the notification in the updated direction', () => {
+    it('hides the notification in the updated direction', async () => {
       let translateX: Animated.Value | undefined;
       const Custom = ({ animationFunctionParams }: NotifierComponentProps) => {
         translateX = animationFunctionParams.hiddenTranslateXValue;
         return <TestNotification />;
       };
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         Notifier.showNotification({ Component: Custom, duration: 500 });
       });
-      wait(ANIMATION);
-      act(() => {
+      await wait(ANIMATION);
+      await act(() => {
         Notifier.updateNotification({ exitTo: 'left' });
       });
-      wait(500);
+      await wait(500);
 
       expect(translateX).toHaveProperty('_value', -400);
     });
 
-    it('calls updated callbacks when the notification is hidden by the timer', () => {
+    it('calls updated callbacks when the notification is hidden by the timer', async () => {
       const old = jest.fn();
       const onStartHiding = jest.fn();
       const onHidden = jest.fn();
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = show('first', {
           duration: 1000,
           onStartHiding: old,
           onHidden: old,
         });
       });
-      wait(ANIMATION);
-      act(() => {
+      await wait(ANIMATION);
+      await act(() => {
         notification.update({ onStartHiding, onHidden });
       });
-      wait(1000 + ANIMATION);
+      await wait(1000 + ANIMATION);
 
       expect(visible()).toEqual([]);
       expect(old).not.toHaveBeenCalled();
@@ -711,15 +743,14 @@ describe.each([
   });
 
   describe('broadcast', () => {
-    beforeEach(() => {
-      render(
+    beforeEach(async () => {
+      await render(
         <>
           <NotifierRoot />
           <NotifierRoot />
-        </>,
-        { concurrentRoot: isConcurrentRoot }
+        </>
       );
-      act(() => {
+      await act(() => {
         Notifier.broadcast.showNotification({
           id: 'id',
           title: 'before',
@@ -730,16 +761,16 @@ describe.each([
       expect(visible()).toEqual(['before', 'before']);
     });
 
-    it('updates all instances with "updateNotification"', () => {
-      act(() => {
+    it('updates all instances with "updateNotification"', async () => {
+      await act(() => {
         const params = { title: 'after' };
         expect(Notifier.broadcast.updateNotification(params)).toBe(true);
       });
       expect(visible()).toEqual(['after', 'after']);
     });
 
-    it('updates all instances with "updateById"', () => {
-      act(() => {
+    it('updates all instances with "updateById"', async () => {
+      await act(() => {
         const params = { title: 'after' };
         expect(Notifier.broadcast.updateById('id', params)).toBe(true);
         expect(Notifier.broadcast.updateById('other', params)).toBe(false);
@@ -749,113 +780,113 @@ describe.each([
   });
 
   describe('the same notification is shown again', () => {
-    it('calls "onPress" from the latest call', () => {
+    it('calls "onPress" from the latest call', async () => {
       const pressed: string[] = [];
       const showMessage = (chat: string) =>
         show('New message', { onPress: () => pressed.push(chat) });
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         showMessage('first chat');
       });
-      wait(ANIMATION);
-      act(() => {
+      await wait(ANIMATION);
+      await act(() => {
         showMessage('second chat');
       });
-      wait(ANIMATION);
+      await wait(ANIMATION);
       expect(visible()).toEqual(['New message']);
 
-      press();
+      await press();
       expect(pressed).toEqual(['second chat']);
     });
 
-    it('uses callbacks from the latest call when the visible notification came from the queue', () => {
+    it('uses callbacks from the latest call when the visible notification came from the queue', async () => {
       const pressed: string[] = [];
       const showMessage = (chat: string) =>
         show('New message', {
           queueMode: 'standby',
           componentProps: { onButtonPress: () => pressed.push(chat) },
         });
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', { duration: 100 });
         showMessage('first chat');
       });
-      wait(4 * ANIMATION);
-      act(() => {
+      await wait(4 * ANIMATION);
+      await act(() => {
         showMessage('second chat');
       });
       expect(visible()).toEqual(['New message']);
 
-      fireEvent.press(screen.getByText('button'));
+      await fireEvent.press(screen.getByText('button'));
       expect(pressed).toEqual(['second chat']);
     });
 
-    it('keeps "onPress" when the latest call does not have it', () => {
+    it('keeps "onPress" when the latest call does not have it', async () => {
       const onPress = jest.fn();
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('Offline', { id: 'offline', onPress });
       });
-      wait(ANIMATION);
-      act(() => {
+      await wait(ANIMATION);
+      await act(() => {
         show('Offline', { id: 'offline' });
       });
-      wait(ANIMATION);
+      await wait(ANIMATION);
 
-      press();
+      await press();
       expect(onPress).toHaveBeenCalledTimes(1);
     });
 
-    it('does not override parameters of the updated notification', () => {
+    it('does not override parameters of the updated notification', async () => {
       const undo = jest.fn();
       const showSaving = () =>
         show('Saving', { componentProps: { color: 'blue' } });
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = showSaving();
       });
-      wait(ANIMATION);
-      act(() => {
+      await wait(ANIMATION);
+      await act(() => {
         notification.update({
           title: 'Saved',
           onPress: undo,
           componentProps: { color: 'green' },
         });
       });
-      act(() => {
+      await act(() => {
         showSaving();
       });
 
       expect(screen.getByText('Saved')).toHaveStyle({ color: 'green' });
-      press();
+      await press();
       expect(undo).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps "onPress" of the visible notification when IDs are set manually', () => {
+    it('keeps "onPress" of the visible notification when IDs are set manually', async () => {
       const pressed: string[] = [];
       const showMessage = (from: string) =>
         show(`Message from ${from}`, {
           id: 'message',
           onPress: () => pressed.push(from),
         });
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         showMessage('Alice');
       });
-      wait(ANIMATION);
-      act(() => {
+      await wait(ANIMATION);
+      await act(() => {
         showMessage('Bob');
       });
-      wait(ANIMATION);
+      await wait(ANIMATION);
       expect(visible()).toEqual(['Message from Alice']);
 
-      press();
+      await press();
       expect(pressed).toEqual(['Alice']);
     });
   });
@@ -865,19 +896,19 @@ describe.each([
       Notifier.showNotification({ Component: TestNotification, componentProps })
         ?.id;
 
-    it('generates ID when it is undefined', () => {
+    it('generates ID when it is undefined', async () => {
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = show('first', { id: undefined });
       });
-      wait(ANIMATION);
+      await wait(ANIMATION);
       expect(notification.id).toBeTruthy();
       expect(notification.isVisible()).toBe(true);
 
-      act(() => notification.hide());
-      wait(ANIMATION);
+      await act(() => notification.hide());
+      await wait(ANIMATION);
       expect(visible()).toEqual([]);
     });
 
@@ -887,7 +918,7 @@ describe.each([
       ['ref', false],
     ])(
       'does not go through the whole app when "componentProps" has %s',
-      (name, isComparable) => {
+      async (name, isComparable) => {
         const data = {
           get field() {
             throw new Error('should not be accessed');
@@ -896,7 +927,7 @@ describe.each([
         const Row = (_props: { data: object }) => null;
         const values: Record<string, unknown> = {};
         const Screen = () => {
-          const ref = useRef<View>(null);
+          const ref = useRef<ViewInstance>(null);
           const opacity = useRef(new Animated.Value(1)).current;
           values.JSX = <Text>icon</Text>;
           values['Animated.Value'] = opacity;
@@ -908,9 +939,9 @@ describe.each([
             </View>
           );
         };
-        renderNotifier(<Screen />);
+        await renderNotifier(<Screen />);
 
-        act(() => {
+        await act(() => {
           const params = { icon: values[name] };
           const ids = [getId(params), getId(params)];
           expect(new Set(ids).size).toBe(isComparable ? 1 : 2);
@@ -918,10 +949,10 @@ describe.each([
       }
     );
 
-    it('is the same only when the parameters are the same', () => {
-      renderNotifier();
+    it('is the same only when the parameters are the same', async () => {
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         const ids = [
           { icon: <Text>1</Text>, onButtonPress: () => 1 },
           { icon: <Text>2</Text>, onButtonPress: () => 1 },
@@ -938,153 +969,153 @@ describe.each([
       });
     });
 
-    it('does not look inside of "componentProps" when IDs are set manually', () => {
+    it('does not look inside of "componentProps" when IDs are set manually', async () => {
       // for example, React element is linked with the whole app, so it is slow and can throw an error
       const icon = {
         get owner() {
           throw new Error('should not be accessed');
         },
       };
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', { id: 'manual', componentProps: { icon } });
       });
-      wait(ANIMATION);
-      act(() => {
+      await wait(ANIMATION);
+      await act(() => {
         show('first', { id: 'manual', componentProps: { icon } });
       });
-      wait(ANIMATION);
+      await wait(ANIMATION);
 
       expect(visible()).toEqual(['first']);
     });
   });
 
   describe('callbacks', () => {
-    it('does not call "onShown" when the notification is hidden before it is completely shown', () => {
+    it('does not call "onShown" when the notification is hidden before it is completely shown', async () => {
       const onShown = jest.fn();
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = show('first', { onShown });
       });
-      wait(ANIMATION_DURATION / 2);
-      act(() => notification.hide());
-      wait(ANIMATION);
+      await wait(ANIMATION_DURATION / 2);
+      await act(() => notification.hide());
+      await wait(ANIMATION);
 
       expect(visible()).toEqual([]);
       expect(onShown).not.toHaveBeenCalled();
     });
 
-    it('calls "onShown" when the notification is hidden while appearing and shown again', () => {
+    it('calls "onShown" when the notification is hidden while appearing and shown again', async () => {
       const onShown = jest.fn();
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', { onShown });
       });
-      wait(ANIMATION_DURATION / 2);
-      act(() => Notifier.hideNotification());
-      wait(ANIMATION_DURATION / 4);
-      act(() => {
+      await wait(ANIMATION_DURATION / 2);
+      await act(() => Notifier.hideNotification());
+      await wait(ANIMATION_DURATION / 4);
+      await act(() => {
         show('first', { onShown });
       });
       expect(onShown).not.toHaveBeenCalled();
-      wait(2 * ANIMATION);
+      await wait(2 * ANIMATION);
 
       expect(visible()).toEqual(['first']);
       expect(onShown).toHaveBeenCalledTimes(1);
     });
 
-    it('does not call "onShown" too early when the notification is hidden and shown again right away', () => {
+    it('does not call "onShown" too early when the notification is hidden and shown again right away', async () => {
       const onShown = jest.fn();
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', { onShown });
       });
-      act(() => {
+      await act(() => {
         Notifier.hideNotification();
         show('first', { onShown });
       });
-      wait(ANIMATION_DURATION / 2);
+      await wait(ANIMATION_DURATION / 2);
       expect(onShown).not.toHaveBeenCalled();
-      wait(ANIMATION);
+      await wait(ANIMATION);
 
       expect(onShown).toHaveBeenCalledTimes(1);
     });
 
-    it('calls "onShown" once when the timer was reset during the "showing" animation', () => {
+    it('calls "onShown" once when the timer was reset during the "showing" animation', async () => {
       const onShown = jest.fn();
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', { onShown });
       });
-      wait(ANIMATION_DURATION / 2);
-      act(() => Notifier.shakeNotification(true));
+      await wait(ANIMATION_DURATION / 2);
+      await act(() => Notifier.shakeNotification(true));
       expect(onShown).not.toHaveBeenCalled();
-      wait(ANIMATION);
+      await wait(ANIMATION);
 
       expect(onShown).toHaveBeenCalledTimes(1);
     });
 
-    it('does not call "onShown" after "onHidden" when the timer is reset in "onHidden"', () => {
+    it('does not call "onShown" after "onHidden" when the timer is reset in "onHidden"', async () => {
       const onShown = jest.fn();
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', {
           onShown,
           onHidden: () => Notifier.shakeNotification(true),
         });
       });
-      wait(ANIMATION_DURATION / 2);
-      act(() => Notifier.hideNotification());
-      wait(2 * ANIMATION);
+      await wait(ANIMATION_DURATION / 2);
+      await act(() => Notifier.hideNotification());
+      await wait(2 * ANIMATION);
 
       expect(visible()).toEqual([]);
       expect(onShown).not.toHaveBeenCalled();
     });
 
-    it('calls "onHidden" once when the notification is hidden, shown and hidden again right away', () => {
+    it('calls "onHidden" once when the notification is hidden, shown and hidden again right away', async () => {
       const params = { id: 'id', onHidden: jest.fn() };
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         show('first', params);
       });
-      act(() => {
+      await act(() => {
         Notifier.hideNotification();
         show('first', params);
         Notifier.hideNotification();
       });
-      wait(2 * ANIMATION);
+      await wait(2 * ANIMATION);
 
       expect(params.onHidden).toHaveBeenCalledTimes(1);
       expect(visible()).toEqual([]);
     });
 
-    it('can show the next notification from "onStartHiding"', () => {
+    it('can show the next notification from "onStartHiding"', async () => {
       const onStartHiding = jest.fn(() => {
         show('second');
       });
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = show('first', { onStartHiding });
       });
-      wait(ANIMATION);
-      act(() => notification.hide());
-      wait(2 * ANIMATION);
+      await wait(ANIMATION);
+      await act(() => notification.hide());
+      await wait(2 * ANIMATION);
 
       expect(onStartHiding).toHaveBeenCalledTimes(1);
       expect(visible()).toEqual(['second']);
     });
 
-    it('keeps the notification that is shown again from "onStartHiding"', () => {
+    it('keeps the notification that is shown again from "onStartHiding"', async () => {
       let timesStartedHiding = 0;
       const showOffline = (): ReturnType<typeof show> =>
         show('Offline', {
@@ -1094,22 +1125,22 @@ describe.each([
           },
         });
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = showOffline();
       });
-      wait(ANIMATION);
-      act(() => notification.hide());
-      wait(2 * ANIMATION);
+      await wait(ANIMATION);
+      await act(() => notification.hide());
+      await wait(2 * ANIMATION);
       expect(visible()).toEqual(['Offline']);
 
-      act(() => notification.hide());
-      wait(2 * ANIMATION);
+      await act(() => notification.hide());
+      await wait(2 * ANIMATION);
       expect(visible()).toEqual([]);
     });
 
-    it('can show the same notification again from "onHidden"', () => {
+    it('can show the same notification again from "onHidden"', async () => {
       let timesHidden = 0;
       const showOffline = (): ReturnType<typeof show> =>
         show('Offline', {
@@ -1119,106 +1150,135 @@ describe.each([
           },
         });
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = showOffline();
       });
-      wait(ANIMATION);
-      act(() => notification.hide());
-      wait(3 * ANIMATION);
+      await wait(ANIMATION);
+      await act(() => notification.hide());
+      await wait(3 * ANIMATION);
 
       expect(timesHidden).toBe(1);
       expect(visible()).toEqual(['Offline']);
       expect(notification.isVisible()).toBe(true);
     });
 
-    it('shows the next notification even if "onHidden" throws an error', () => {
+    it('shows the next notification even if "onHidden" throws an error', async () => {
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = show('first', {
           onHidden: () => {
             throw new Error('Error in onHidden');
           },
         });
       });
-      wait(ANIMATION);
-      act(() => notification.hide());
-      expect(() => wait(ANIMATION)).toThrow('Error in onHidden');
+      await wait(ANIMATION);
+      await act(() => notification.hide());
+      await expect(wait(ANIMATION)).rejects.toThrow('Error in onHidden');
 
-      act(() => {
+      await act(() => {
         show('second');
       });
-      wait(ANIMATION);
+      await wait(ANIMATION);
       expect(visible()).toEqual(['second']);
     });
   });
 
   describe('interrupted animations', () => {
-    it('is hidden even if the "hiding" animation was interrupted', () => {
+    it('is hidden even if the "hiding" animation was interrupted', async () => {
       const onHidden = jest.fn();
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = show('first', { onHidden });
         show('second', { queueMode: 'standby' });
       });
-      wait(ANIMATION);
-      act(() => notification.hide());
-      wait(ANIMATION_DURATION / 2);
+      await wait(ANIMATION);
+      await act(() => notification.hide());
+      await wait(ANIMATION_DURATION / 2);
       // the notification is mounted again inside of the overlay, which stops the animation,
       // the same happens in StrictMode and when the screen is frozen
-      act(() => {
+      await act(() => {
         notification.update({ useRNScreensOverlay: true });
       });
-      wait(2 * ANIMATION);
+      await wait(2 * ANIMATION);
 
       expect(onHidden).toHaveBeenCalledTimes(1);
       expect(visible()).toEqual(['second']);
     });
 
-    it('is hidden by the timer even if the "showing" animation was interrupted', () => {
+    it('is hidden by the timer even if the "showing" animation was interrupted', async () => {
       let notification!: ReturnType<typeof show>;
-      renderNotifier();
+      await renderNotifier();
 
-      act(() => {
+      await act(() => {
         notification = show('first', { duration: 500 });
       });
-      wait(ANIMATION_DURATION / 2);
-      act(() => {
+      await wait(ANIMATION_DURATION / 2);
+      await act(() => {
         notification.update({ useRNScreensOverlay: true });
       });
-      wait(500 + 2 * ANIMATION);
+      await wait(500 + 2 * ANIMATION);
 
       expect(visible()).toEqual([]);
     });
 
-    it('can be hidden again from the callback of interrupted "hide"', () => {
-      renderNotifier();
+    it('is hidden by the timer after "Activity" becomes visible again', async () => {
+      const onShown = jest.fn();
+      const App = ({ mode }: { mode: 'visible' | 'hidden' }) => (
+        <Activity mode={mode}>
+          <NotifierRoot
+            showAnimationConfig={animationConfig}
+            hideAnimationConfig={animationConfig}
+          />
+        </Activity>
+      );
+      await render(<App mode="visible" />);
 
-      act(() => {
+      await act(() => {
+        show('first', { duration: 500, onShown });
+        show('second', { queueMode: 'standby' });
+      });
+      await wait(ANIMATION);
+      await screen.rerender(<App mode="hidden" />);
+      expect(visible()).toEqual([]);
+      await act(() => jest.advanceTimersByTime(1000));
+      await screen.rerender(<App mode="visible" />);
+      await wait(ANIMATION);
+      expect(visible()).toEqual(['first']);
+
+      await wait(500 + 2 * ANIMATION);
+      expect(onShown).toHaveBeenCalledTimes(1);
+      expect(visible()).toEqual(['second']);
+    });
+
+    it('can be hidden again from the callback of interrupted "hide"', async () => {
+      await renderNotifier();
+
+      await act(() => {
         show('first');
       });
-      wait(ANIMATION);
-      act(() =>
+      await wait(ANIMATION);
+      await act(() =>
         Notifier.hideNotification(({ finished }) => {
           if (!finished) Notifier.hideNotification();
         })
       );
-      wait(ANIMATION_DURATION / 2);
-      act(() => {
+      await wait(ANIMATION_DURATION / 2);
+      await act(() => {
         show('first');
       });
-      wait(ANIMATION);
+      await wait(ANIMATION);
       expect(visible()).toEqual([]);
 
-      act(() => {
+      await act(() => {
         show('second');
       });
-      wait(ANIMATION);
+      await wait(ANIMATION);
       expect(visible()).toEqual(['second']);
     });
   });
@@ -1230,8 +1290,8 @@ describe('Alert component', () => {
     { props: { alertType: 'error' }, color: '#E03737' },
     { props: { type: 'info', alertType: 'error' }, color: '#007BFF' },
     { props: {}, color: '#00B104' },
-  ] as const)('uses $color for $props', ({ props, color }) => {
-    render(
+  ] as const)('uses $color for $props', async ({ props, color }) => {
+    await render(
       <NotifierComponents.Alert
         title="title"
         ViewWithOffsets={View as any}

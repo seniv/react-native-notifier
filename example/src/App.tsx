@@ -1,10 +1,9 @@
-import { useEffect } from 'react';
 import { StatusBar } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { NotifierWrapper } from 'react-native-notifier';
-import { isAndroid, notifierRef } from './constants';
+import { notifierRef } from './constants';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { HomeTabScreen } from './screens/HomeTabScreen';
 import { CustomAnimationsTabScreen } from './screens/CustomAnimationsTabScreen';
@@ -56,7 +55,7 @@ const TabsNavigator = () => {
 
 const StackNavigator = () => {
   return (
-    <Stack.Navigator initialRouteName="Home">
+    <Stack.Navigator initialRouteName="Tabs">
       <Stack.Screen
         name="Tabs"
         component={TabsNavigator}
@@ -93,20 +92,11 @@ const StackNavigator = () => {
 
 export default function App() {
   const statusBar = useAppStore((state) => state.statusBar);
-  const statusBarTranslucent = useAppStore(
-    (state) => state.statusBarTranslucent
-  );
   const useRNScreensOverlay = useAppStore((state) => state.useRNScreensOverlay);
-
-  useEffect(() => {
-    if (isAndroid) {
-      StatusBar.setHidden(!statusBar);
-      StatusBar.setTranslucent(statusBarTranslucent);
-    }
-  }, [statusBar, statusBarTranslucent]);
 
   return (
     <GestureHandlerRootView>
+      <StatusBar hidden={!statusBar} barStyle="dark-content" />
       <SafeAreaProvider>
         <NotifierWrapper
           ref={notifierRef}

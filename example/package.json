@@ -10,26 +10,26 @@
     "prebuild": "expo prebuild --clean"
   },
   "dependencies": {
-    "@expo/metro-runtime": "~4.0.0",
-    "@react-navigation/bottom-tabs": "^6.6.1",
-    "@react-navigation/native": "^6.1.18",
-    "@react-navigation/native-stack": "^6.10.1",
-    "expo": "^52.0.21",
-    "expo-dev-client": "~5.0.9",
-    "expo-status-bar": "~2.0.0",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "react-native": "0.76.5",
-    "react-native-gesture-handler": "~2.20.2",
-    "react-native-modal": "^13.0.1",
-    "react-native-safe-area-context": "4.12.0",
-    "react-native-screens": "~4.1.0",
-    "react-native-web": "~0.19.13",
-    "zustand": "^4.5.4"
+    "@expo/metro-runtime": "~58.0.19",
+    "@react-navigation/bottom-tabs": "^7.24.0",
+    "@react-navigation/native": "^7.5.5",
+    "@react-navigation/native-stack": "^7.22.0",
+    "expo": "~58.1.5",
+    "expo-dev-client": "~58.0.23",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-gesture-handler": "~3.3.0",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-web": "~0.21.4",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
-    "@babel/core": "^7.25.2",
-    "babel-plugin-module-resolver": "^5.0.0"
+    "@babel/core": "^7.29.7",
+    "babel-plugin-module-resolver": "^5.0.3",
+    "react-native-monorepo-config": "^0.4.0"
   },
   "private": true
 }

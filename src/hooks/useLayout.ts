@@ -1,5 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, View } from 'react-native';
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
+import { Animated, type ViewInstance } from 'react-native';
 import { getHiddenTranslateValues } from '../utils/animationDirection';
 import type { Direction, Notification } from '../types';
 import { FABRIC_ENABLED, MAX_VALUE } from '../constants';
@@ -8,10 +14,12 @@ import { FABRIC_ENABLED, MAX_VALUE } from '../constants';
  * Calculates component dimensions and hiddenTranslate* values by using reference and onLayout function
  * Also, can update hiddenTranslate* values by using updateHiddenValueByDirection function depending on the direction
  */
-export const useLayout = ({ enterFrom }: Notification) => {
+export const useLayout = (
+  { enterFrom }: Notification,
+  ref: RefObject<ViewInstance | null>
+) => {
   const [isLayoutReady, setLayoutReady] = useState(false);
   const isLayoutReadyRef = useRef(false);
-  const ref = useRef<View>(null);
   // store current direction to handle the case when component dimensions changes (trigger onLayout)
   // while active direction != enterFrom (e.g. when exitTo is different than enterFrom, and notification started hiding animation).
   const currentDirection = useRef(enterFrom);
@@ -92,21 +100,20 @@ export const useLayout = ({ enterFrom }: Notification) => {
       return;
     }
 
-    // TODO: update function once "getBoundingClientRect" function will be officially released
-    // @ts-ignore
-    let rect = ref.current?.getBoundingClientRect?.();
+    let rect: { width: number; height: number } | undefined =
+      ref.current?.getBoundingClientRect?.();
     if (!rect) {
       // @ts-ignore
       rect = ref.current?.unstable_getBoundingClientRect?.();
     }
     if (!rect) {
-      ref.current?.measureInWindow((x, y, width, height) => {
-        rect = { x, y, width, height };
+      ref.current?.measureInWindow((_x, _y, width, height) => {
+        rect = { width, height };
       });
     }
 
-    updateLayoutValues({ width: rect.width, height: rect.height });
-  }, [updateLayoutValues]);
+    if (rect) updateLayoutValues({ width: rect.width, height: rect.height });
+  }, [ref, updateLayoutValues]);
 
   useLayoutEffect(() => {
     if (!FABRIC_ENABLED) return;
@@ -124,7 +131,6 @@ export const useLayout = ({ enterFrom }: Notification) => {
 
   return {
     layoutAnimationValues,
-    ref,
     onLayout,
     updateHiddenValueByDirection,
     isLayoutReady,
