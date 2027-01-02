@@ -38,19 +38,27 @@ const NotifierManagerComponent = React.forwardRef<
   NotifierManagerProps
 >(({ defaultParams: defaultParamsProps }, ref) => {
   const currentNotificationId = useRef<string | number | null>(null);
+  // true when the current notification is already hidden
+  const isCurrentHidden = useRef(false);
+  // "hideNotification" call that waits until the notification is rendered
+  const pendingHide = useRef<{ callback?: Animated.EndCallback }>();
   const callStack = useRef<Array<Notification>>([]);
   const notificationRef = useRef<NotifierRendererMethods>(null);
   const [currentNotification, setCurrentNotification] =
     useState<Notification>();
 
   const hideNotification = useCallback((callback?: Animated.EndCallback) => {
-    if (!currentNotificationId.current) return;
+    if (!currentNotificationId.current || isCurrentHidden.current) return;
 
-    notificationRef.current?.hideNotification?.(callback);
+    if (notificationRef.current) {
+      notificationRef.current.hideNotification(callback);
+    } else if (!pendingHide.current) {
+      pendingHide.current = { callback };
+    }
   }, []);
 
   const resetNotificationTimer = useCallback(() => {
-    if (!currentNotificationId.current) return;
+    if (!currentNotificationId.current || isCurrentHidden.current) return;
 
     notificationRef.current?.resetTimer?.();
   }, []);
@@ -74,13 +82,25 @@ const NotifierManagerComponent = React.forwardRef<
       setCurrentNotification((currentParams) => {
         if (!currentParams) return currentParams;
         return {
-          ...currentParams,
-          ...newParams,
+          // sets default values if some of the new parameters are "undefined"
+          ...getNotificationParameters({
+            defaultParamsProps,
+            functionParams: {
+              ...currentParams,
+              ...newParams,
+              duration: newParams.duration ?? currentParams.duration,
+            },
+          }),
+          isHashId: false,
         };
       });
+      // new duration is counted from the moment of the update
+      if (newParams.duration !== undefined) {
+        notificationRef.current?.updateDuration(newParams.duration);
+      }
       return true;
     },
-    []
+    [defaultParamsProps]
   );
 
   const isNotificationVisible = useCallback(
@@ -90,7 +110,11 @@ const NotifierManagerComponent = React.forwardRef<
 
   const hideById = useCallback(
     (id: string | number, callback?: Animated.EndCallback) => {
-      if (id !== currentNotificationId.current) return;
+      if (id !== currentNotificationId.current) {
+        // it can wait in the queue
+        callStack.current = callStack.current.filter((item) => item.id !== id);
+        return;
+      }
       return hideNotification(callback);
     },
     [hideNotification]
@@ -101,7 +125,7 @@ const NotifierManagerComponent = React.forwardRef<
       if (id !== currentNotificationId.current) {
         const callStackItem = callStack.current.find((item) => item.id === id);
         if (callStackItem) {
-          Object.assign(callStackItem, params);
+          Object.assign(callStackItem, params, { isHashId: false });
         }
         return !!callStackItem;
       }
@@ -145,8 +169,23 @@ const NotifierManagerComponent = React.forwardRef<
       if (currentNotificationId.current) {
         if (
           params.id === currentNotificationId.current &&
+          !isCurrentHidden.current &&
+          !pendingHide.current &&
           duplicateBehavior !== 'proceed'
         ) {
+          if (params.isHashId && duplicateBehavior !== 'ignore') {
+            // it looks the same, but callbacks can be different, e.g. "onPress" that opens another chat
+            setCurrentNotification((current) =>
+              current?.isHashId
+                ? {
+                    ...current,
+                    onPress: params.onPress,
+                    componentProps: params.componentProps,
+                  }
+                : current
+            );
+          }
+
           switch (duplicateBehavior) {
             case 'shake': {
               shakeNotification();
@@ -161,6 +200,11 @@ const NotifierManagerComponent = React.forwardRef<
           }
 
           return getNotificationMethodsForId(params.id);
+        }
+
+        if (isCurrentHidden.current || pendingHide.current) {
+          // the current notification is already hiding, don't mix it up with the new one, which can have the same ID
+          currentNotificationId.current = Math.random();
         }
 
         const queueAction: Record<QueueMode, () => void> = {
@@ -179,6 +223,8 @@ const NotifierManagerComponent = React.forwardRef<
         return getNotificationMethodsForId(params.id);
       }
       currentNotificationId.current = params.id;
+      isCurrentHidden.current = false;
+      pendingHide.current = undefined;
       setCurrentNotification(params);
 
       return getNotificationMethodsForId(params.id);
@@ -233,10 +279,22 @@ const NotifierManagerComponent = React.forwardRef<
     ]
   );
 
-  const onHidden = useCallback(() => setCurrentNotification(undefined), []);
+  const onHidden = useCallback(() => {
+    isCurrentHidden.current = true;
+    setCurrentNotification(undefined);
+  }, []);
 
   useEffect(() => {
-    if (currentNotification) return;
+    if (currentNotification) {
+      if (pendingHide.current) {
+        const { callback } = pendingHide.current;
+        pendingHide.current = undefined;
+        notificationRef.current?.hideNotification(callback);
+      }
+      return;
+    }
+    // skip it on mount, other components could already call "showNotification" in their "useEffect"
+    if (!isCurrentHidden.current) return;
     currentNotificationId.current = null;
 
     const nextNotification = callStack.current.shift();

@@ -182,6 +182,8 @@ export interface ShowNotificationParams<
    * - `resetTimer` - reset(prolong) the `duration` timer
    * - `shake` - shake the notification
    * - `shakeAndResetTimer` - shake the notification and reset the `duration` timer
+   *
+   * If the ID is not set manually, `onPress` and `componentProps` from the latest call will be used (except for `ignore`).
    * @default 'shakeAndResetTimer' */
   duplicateBehavior?: DuplicateBehavior;
 
@@ -202,6 +204,7 @@ export interface ShowNotificationParams<
 
   /** Specifies how the ID should be generated if none is manually provided.
    * `hash` - derives an ID from `showNotification` parameters. Multiple calls of the `showNotification` with same parameters will have the same ID.
+   * If some parameters cannot be compared (e.g. there is a ref of a mounted view in `componentProps`), the ID will be random.
    * `random` - creates a random ID
    * @default 'hash' */
   idStrategy?: 'hash' | 'random';
@@ -393,7 +396,10 @@ export type Notification = Omit<
       | 'id'
       | 'shakingConfig'
     >
-  >;
+  > & {
+    /** `true` if the ID is a hash of the parameters, and they were not updated after that */
+    isHashId?: boolean;
+  };
 
 export interface NotifierProps extends ShowNotificationParams {
   /** If set to `true`, global `Notifier` methods will not control this component.
@@ -416,9 +422,11 @@ export interface ShowNotificationReturnType<
   /** Update this exact notification, if visible - will be updated immediately,
    * if it waits in the queue - it will be updated in the queue and will be displayed with updated parameters.
    *
+   * New `duration` of the visible notification is counted from the moment of the update.
+   *
    * Returns true if notification was updated */
   update(params: UpdateNotificationParams<ComponentType>): boolean;
-  /** Hide this exact notification */
+  /** Hide this exact notification. If it waits in the queue - it will be removed from the queue. */
   hide(onHidden?: Animated.EndCallback): void;
   /** Shakes this exact notification to attract the user's attention. If pass true as the first parameter, the `duration` timer will reset(prolong) */
   shake(resetTimer?: boolean): void;
@@ -436,7 +444,9 @@ export interface NotifierInterface {
     params: ShowNotificationParams<ComponentType>
   ): ShowNotificationReturnType<ComponentType>;
 
-  /** Update currently visible notification. Returns true if notification was updated */
+  /** Update currently visible notification. New `duration` is counted from the moment of the update.
+   *
+   * Returns true if notification was updated */
   updateNotification<
     ComponentType extends ElementType = typeof NotificationComponent,
   >(
@@ -460,6 +470,8 @@ export interface NotifierInterface {
   /** Update notification by ID, if visible - will be updated immediately,
    * if it waits in the queue - it will be updated in the queue and will be displayed with updated parameters.
    *
+   * New `duration` of the visible notification is counted from the moment of the update.
+   *
    * Returns true if notification was updated */
   updateById<ComponentType extends ElementType = typeof NotificationComponent>(
     id: string | number,
@@ -472,7 +484,7 @@ export interface NotifierInterface {
   /** Is notification with provided ID currently visible */
   isVisibleById(id: string | number): boolean;
 
-  /** Hide notification by ID */
+  /** Hide notification by ID. If it waits in the queue - it will be removed from the queue. */
   hideById(id: string | number, onHidden?: Animated.EndCallback): void;
 }
 

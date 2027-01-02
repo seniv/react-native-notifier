@@ -109,8 +109,9 @@ export const Notifier: GlobalNotifierInterface = {
   broadcast: {
     showNotification: (params) =>
       broadcast((ref) => ref.showNotification(params)),
+    // "filter" is used to see if anything was updated
     updateNotification: (params) =>
-      refs.some((ref) => ref.current?.updateNotification(params)),
+      refs.filter((ref) => ref.current?.updateNotification(params)).length > 0,
     shakeNotification: (resetTimer) =>
       broadcast((ref) => ref.shakeNotification(resetTimer)),
     isNotificationVisible: () =>
@@ -125,7 +126,7 @@ export const Notifier: GlobalNotifierInterface = {
     shakeById: (id, resetTimer) =>
       broadcast((ref) => ref.shakeById(id, resetTimer)),
     updateById: (id, params) =>
-      refs.some((ref) => ref.current?.updateById(id, params)),
+      refs.filter((ref) => ref.current?.updateById(id, params)).length > 0,
   },
 };
 

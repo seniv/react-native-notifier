@@ -3,6 +3,7 @@ import {
   memo,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
 } from 'react';
@@ -26,6 +27,7 @@ export interface NotifierRendererMethods {
   hideNotification(callback?: Animated.EndCallback): void;
   shake(): void;
   resetTimer(): void;
+  updateDuration(duration: number): void;
 }
 interface NotifierRendererProps {
   notification: Notification;
@@ -63,32 +65,43 @@ const NotifierRendererComponent = forwardRef<
   ).current;
   const hideTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const isHidingRef = useRef(false);
+  const isShownRef = useRef(false);
+  const isDraggingRef = useRef(false);
+
+  // the notification can be updated while the timer or animation is running, so they should use parameters from this ref
+  const latestNotification = useRef(notification);
+  useLayoutEffect(() => {
+    latestNotification.current = notification;
+  }, [notification]);
 
   const onStartHiding = () => {
-    notification.onStartHiding?.();
-    isHidingRef.current = true;
     clearTimeout(hideTimerRef.current);
+    // should be called last, because it can show or hide notifications
+    latestNotification.current.onStartHiding?.();
   };
 
-  const onHidingAnimationFinished = (result: Animated.EndResult) => {
-    if (!result.finished) {
-      return;
-    }
-    notification.onHidden?.();
+  const onHidingAnimationFinished = () => {
+    // it was shown again
+    // don't check "finished" here, the animation can also be stopped by StrictMode or when the screen is frozen
+    if (!isHidingRef.current) return;
     onHiddenCallback();
+    // should be called last, because it can show the same notification again
+    latestNotification.current.onHidden?.();
   };
 
   const hideNotification = (callback?: Animated.EndCallback) => {
     if (isHidingRef.current) return;
+    isHidingRef.current = true;
 
-    updateHiddenValueByDirection(notification.exitTo);
+    const { exitTo, hideAnimationConfig } = latestNotification.current;
+    updateHiddenValueByDirection(exitTo);
 
-    Animated[notification.hideAnimationConfig.method](animationState, {
+    Animated[hideAnimationConfig.method](animationState, {
       useNativeDriver: true,
-      ...notification.hideAnimationConfig.config,
+      ...hideAnimationConfig.config,
       toValue: AnimationState.Hidden,
     }).start((result) => {
-      onHidingAnimationFinished(result);
+      onHidingAnimationFinished();
       callback?.(result);
     });
 
@@ -96,28 +109,51 @@ const NotifierRendererComponent = forwardRef<
   };
 
   const setHideTimer = () => {
-    const duration = notification.duration;
+    const { duration } = latestNotification.current;
     clearTimeout(hideTimerRef.current);
+    // the timer works only when the notification is completely shown and the user doesn't drag it
+    if (!isShownRef.current || isDraggingRef.current) return;
     if (duration && !isNaN(duration)) {
       hideTimerRef.current = setTimeout(hideNotification, duration);
     }
   };
 
-  const resetTimer = () => {
-    isHidingRef.current = false;
-    setHideTimer();
-    resetSwipeAnimation();
+  const startShowAnimation = () => {
     Animated[notification.showAnimationConfig.method](animationState, {
       useNativeDriver: true,
       ...notification.showAnimationConfig.config,
       toValue: AnimationState.Shown,
-    }).start();
+    }).start(() => {
+      // it's already hiding, or it was completely shown before
+      if (isHidingRef.current || isShownRef.current) return;
+      isShownRef.current = true;
+      setHideTimer();
+      latestNotification.current.onShown?.();
+    });
+  };
+
+  const resetTimer = () => {
+    setHideTimer();
+    resetSwipeAnimation();
+    // show it again if it's hiding
+    if (isHidingRef.current) {
+      isHidingRef.current = false;
+      animationState.stopAnimation();
+      // otherwise it will be started when the layout is ready
+      if (isLayoutReady) startShowAnimation();
+    }
+  };
+
+  const updateDuration = (duration: number) => {
+    latestNotification.current = { ...latestNotification.current, duration };
+    if (!isHidingRef.current) setHideTimer();
   };
 
   useImperativeHandle(notificationRef, () => ({
     hideNotification,
     shake,
     resetTimer,
+    updateDuration,
   }));
 
   useEffect(() => {
@@ -125,14 +161,9 @@ const NotifierRendererComponent = forwardRef<
     // or if "hideNotification" method was called before show notification animation started.
     if (isHidingRef.current || !isLayoutReady) return;
 
-    Animated[notification.showAnimationConfig.method](animationState, {
-      useNativeDriver: true,
-      ...notification.showAnimationConfig.config,
-      toValue: AnimationState.Shown,
-    }).start(() => {
-      setHideTimer();
-      notification.onShown?.();
-    });
+    startShowAnimation();
+    // effects can run again (e.g. inside of <Activity>), start the timer that was stopped by the cleanup
+    setHideTimer();
 
     return () => {
       clearTimeout(hideTimerRef.current);
@@ -149,10 +180,11 @@ const NotifierRendererComponent = forwardRef<
   const onHandlerStateChange = ({
     nativeEvent,
   }: PanGestureHandlerStateChangeEvent) => {
-    if (nativeEvent.state === State.ACTIVE) {
+    isDraggingRef.current = nativeEvent.state === State.ACTIVE;
+    if (isDraggingRef.current) {
       clearTimeout(hideTimerRef.current);
     }
-    if (nativeEvent.oldState !== State.ACTIVE) {
+    if (nativeEvent.oldState !== State.ACTIVE || isHidingRef.current) {
       return;
     }
     setHideTimer();
@@ -169,6 +201,7 @@ const NotifierRendererComponent = forwardRef<
       return;
     }
 
+    isHidingRef.current = true;
     updateHiddenValueByDirection(swipedOutDirection);
 
     Animated[notification.swipeOutAnimationConfig.method](animationState, {
